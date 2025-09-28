@@ -1,3 +1,4 @@
 .env
 /.idea
 /traefik/dynamic
+compose.yml
