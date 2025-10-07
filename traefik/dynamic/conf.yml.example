@@ -1,11 +1,11 @@
 http:
   routers:
     my-router:
-      rule: "Host(`example.com`)"
+      rule: "Host(`laravel.test`)"
       service: my-service
 
   services:
     my-service:
       loadBalancer:
         servers:
-          - url: "http://localhost:8080"
+          - url: "http://host.docker.internal:8000"

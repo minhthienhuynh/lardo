@@ -1,0 +1,185 @@
+# Docker Compose Management
+
+# === Service Management ===
+
+# Start specific services
+up *services:
+    #!/usr/bin/env bash
+    for service in {{services}}; do
+        docker compose -p $service -f compose.$service.yml up -d
+    done
+
+# Start all available services
+up-all:
+    #!/usr/bin/env bash
+    services=$(ls compose.*.yml | sed 's/compose\.//g' | sed 's/\.yml//g' | grep -v example)
+    for service in $services; do
+        echo "Starting $service..."
+        docker compose -p $service -f compose.$service.yml up -d
+    done
+
+# Stop specific services (or all if none specified)
+down *services:
+    #!/usr/bin/env bash
+    if [ -z "{{services}}" ]; then
+        just down-all
+    else
+        for service in {{services}}; do
+            docker compose -p $service -f compose.$service.yml down
+        done
+    fi
+
+# Stop all services in proxy network
+down-all:
+    #!/usr/bin/env bash
+    # Get containers from proxy network
+    containers=$(docker ps --filter "network=proxy" --format "{{{{.Names}}}}" | sed 's/}}$//')
+    projects=""
+    for container in $containers; do
+        # Extract project name (first part before dash or whole name)
+        project=$(echo $container | cut -d'-' -f1)
+        if [ -f "compose.$project.yml" ]; then
+            projects="$projects $project"
+        fi
+    done
+    
+    for project in $(echo $projects | tr ' ' '\n' | sort -u); do
+        echo "Stopping $project..."
+        docker compose -p $project -f compose.$project.yml down
+    done
+
+# Restart specific services (or all if none specified)
+restart *services:
+    #!/usr/bin/env bash
+    if [ -z "{{services}}" ]; then
+        just restart-all
+    else
+        for service in {{services}}; do
+            docker compose -p $service -f compose.$service.yml restart
+        done
+    fi
+
+# Restart all services in proxy network
+restart-all:
+    #!/usr/bin/env bash
+    # Get containers from proxy network
+    containers=$(docker ps --filter "network=proxy" --format "{{{{.Names}}}}" | sed 's/}}$//')
+    projects=""
+    for container in $containers; do
+        # Extract project name (first part before dash or whole name)
+        project=$(echo $container | cut -d'-' -f1)
+        if [ -f "compose.$project.yml" ]; then
+            projects="$projects $project"
+        fi
+    done
+    
+    for project in $(echo $projects | tr ' ' '\n' | sort -u); do
+        echo "Restarting $project..."
+        docker compose -p $project -f compose.$project.yml restart
+    done
+
+# === Building ===
+
+# Build specific services (without starting)
+build *services:
+    #!/usr/bin/env bash
+    for service in {{services}}; do
+        docker compose -p $service -f compose.$service.yml build
+    done
+
+# Build specific services without cache
+build-fresh *services:
+    #!/usr/bin/env bash
+    for service in {{services}}; do
+        docker compose -p $service -f compose.$service.yml build --no-cache
+    done
+
+# Build and start specific services
+up-build *services:
+    #!/usr/bin/env bash
+    files=""
+    for service in {{services}}; do
+        files="$files -f compose.$service.yml"
+    done
+    docker compose $files up -d --build
+
+# === Monitoring ===
+
+# Show status of services (if none specified, show running services)
+status *services:
+    #!/usr/bin/env bash
+    if [ -n "{{services}}" ]; then
+        for service in {{services}}; do
+            echo "=== $service ==="
+            docker compose -p $service -f compose.$service.yml ps
+            echo
+        done
+    else
+        # Get running project names from docker ps
+        containers=$(docker ps --format '{{{{.Names}}}}' | sed 's/}}$//')
+        projects=""
+        for container in $containers; do
+            # Extract project name (first part before dash or whole name)
+            project=$(echo $container | cut -d'-' -f1)
+            if [ -f "compose.$project.yml" ]; then
+                projects="$projects $project"
+            fi
+        done
+        
+        for project in $(echo $projects | tr ' ' '\n' | sort -u); do
+            echo "=== $project ==="
+            docker compose -p $project -f compose.$project.yml ps
+            echo
+        done
+    fi
+
+# View logs for specific services
+logs *services:
+    #!/usr/bin/env bash
+    files=""
+    for service in {{services}}; do
+        files="$files -f compose.$service.yml"
+    done
+    docker compose $files logs -f
+
+# Show services in proxy network
+network:
+    #!/usr/bin/env bash
+    echo "=== Network details ==="
+    docker network ls | grep proxy
+    echo
+    echo "=== Containers in proxy network ==="
+    docker ps --filter "network=proxy" --format "{{{{.Names}}}} - {{{{.Status}}}}" | sed 's/}}$//' | sed 's/}} -/ -/'
+
+# === Container Access ===
+
+# Execute command in container
+exec service *command:
+    docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} {{command}}
+
+# Execute bash shell in container
+shell service:
+    docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} bash
+
+# Execute command in running container by name
+run container *command:
+    docker exec -it {{container}} {{command}}
+
+# Execute bash shell in running container by name
+bash container:
+    docker exec -it {{container}} bash
+
+# === Cleanup ===
+
+# Clean up unused containers and images
+clean:
+    docker system prune -f
+    docker image prune -f
+
+# Remove containers and volumes for specific services
+reset *services:
+    #!/usr/bin/env bash
+    for service in {{services}}; do
+        docker compose -p $service -f compose.$service.yml down -v
+    done
+    docker system prune -af
