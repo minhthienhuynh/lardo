@@ -97,11 +97,9 @@ build-fresh *services:
 # Build and start specific services
 up-build *services:
     #!/usr/bin/env bash
-    files=""
     for service in {{services}}; do
-        files="$files -f compose.$service.yml"
+        docker compose -p $service -f compose.$service.yml up -d --build
     done
-    docker compose $files up -d --build
 
 # === Monitoring ===
 
@@ -157,17 +155,27 @@ network:
 exec service *command:
     docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} {{command}}
 
-# Execute bash shell in container
+# Execute shell in container (fish or bash)
 shell service:
-    docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} bash
+    #!/usr/bin/env bash
+    if docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} which fish >/dev/null 2>&1; then
+        docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} fish
+    else
+        docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} bash
+    fi
 
 # Execute command in running container by name
 run container *command:
     docker exec -it {{container}} {{command}}
 
-# Execute bash shell in running container by name
+# Execute shell in running container by name (fish or bash)
 bash container:
-    docker exec -it {{container}} bash
+    #!/usr/bin/env bash
+    if docker exec {{container}} which fish >/dev/null 2>&1; then
+        docker exec -it {{container}} fish
+    else
+        docker exec -it {{container}} bash
+    fi
 
 # === Cleanup ===
 
