@@ -153,28 +153,54 @@ network:
 
 # Execute command in container
 exec service *command:
-    docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} {{command}}
+    #!/usr/bin/env bash
+    if docker compose -p {{service}} -f compose.{{service}}.yml exec -u sail {{service}} id -u >/dev/null 2>&1; then
+        docker compose -p {{service}} -f compose.{{service}}.yml exec -u sail {{service}} {{command}}
+    else
+        docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} {{command}}
+    fi
 
 # Execute shell in container (fish or bash)
 shell service:
     #!/usr/bin/env bash
-    if docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} which fish >/dev/null 2>&1; then
-        docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} fish
+    if docker compose -p {{service}} -f compose.{{service}}.yml exec -u sail {{service}} id -u >/dev/null 2>&1; then
+        if docker compose -p {{service}} -f compose.{{service}}.yml exec -u sail {{service}} which fish >/dev/null 2>&1; then
+            docker compose -p {{service}} -f compose.{{service}}.yml exec -u sail {{service}} fish
+        else
+            docker compose -p {{service}} -f compose.{{service}}.yml exec -u sail {{service}} bash
+        fi
     else
-        docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} bash
+        if docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} which fish >/dev/null 2>&1; then
+            docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} fish
+        else
+            docker compose -p {{service}} -f compose.{{service}}.yml exec {{service}} bash
+        fi
     fi
 
 # Execute command in running container by name
 run container *command:
-    docker exec -it {{container}} {{command}}
+    #!/usr/bin/env bash
+    if docker exec -u sail {{container}} id -u >/dev/null 2>&1; then
+        docker exec -u sail -it {{container}} {{command}}
+    else
+        docker exec -it {{container}} {{command}}
+    fi
 
 # Execute shell in running container by name (fish or bash)
 bash container:
     #!/usr/bin/env bash
-    if docker exec {{container}} which fish >/dev/null 2>&1; then
-        docker exec -it {{container}} fish
+    if docker exec -u sail {{container}} id -u >/dev/null 2>&1; then
+        if docker exec -u sail {{container}} which fish >/dev/null 2>&1; then
+            docker exec -u sail -it {{container}} fish
+        else
+            docker exec -u sail -it {{container}} bash
+        fi
     else
-        docker exec -it {{container}} bash
+        if docker exec {{container}} which fish >/dev/null 2>&1; then
+            docker exec -it {{container}} fish
+        else
+            docker exec -it {{container}} bash
+        fi
     fi
 
 # === Cleanup ===
