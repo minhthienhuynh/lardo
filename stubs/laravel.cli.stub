@@ -3,7 +3,7 @@
         context: ./php-cli
         dockerfile: Dockerfile
         args:
-            WWWGROUP: '${WWWGROUP:-1000}'
+            WWWGROUP: '${WWWGROUP}'
             PHP_VERSION: '{{PHP_VERSION}}'
             COMPOSER_VERSION: 2
             INSTALL_GD: false
@@ -19,7 +19,7 @@
     expose:
         - '80'
     environment:
-        WWWUSER: '${WWWUSER:-1000}'
+        WWWUSER: '${WWWUSER}'
         LARAVEL_SAIL: 1
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'

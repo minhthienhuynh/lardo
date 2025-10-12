@@ -3,7 +3,7 @@
         context: ./sail/8.x
         dockerfile: Dockerfile
         args:
-            WWWGROUP: '${WWWGROUP:-1000}'
+            WWWGROUP: '${WWWGROUP}'
             PHP_VERSION: '{{PHP_VERSION}}'
     image: sail-{{PHP_VERSION}}/app
     extra_hosts:
@@ -11,7 +11,7 @@
     expose:
         - '80'
     environment:
-        WWWUSER: '${WWWUSER:-1000}'
+        WWWUSER: '${WWWUSER}'
         LARAVEL_SAIL: 1
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
