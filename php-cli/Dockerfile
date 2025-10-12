@@ -15,6 +15,7 @@ ARG INSTALL_REDIS=false
 ARG INSTALL_SWOOLE=false
 ARG INSTALL_XDEBUG=false
 ARG INSTALL_ZIP=false
+ARG INSTALL_NODE=false
 
 WORKDIR /var/www/html
 
@@ -39,10 +40,12 @@ RUN apk add --no-cache \
     bash \
     fish \
     git \
-    gosu \
-    nodejs \
-    npm \
+    su-exec \
     supervisor;
+
+RUN if [ "$INSTALL_NODE" = "true" ]; then \
+        apk add --no-cache nodejs npm; \
+    fi
 
 RUN addgroup -S -g ${WWWGROUP} sail
 RUN adduser -D -S -s /bin/bash -G sail -u 1337 sail

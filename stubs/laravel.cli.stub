@@ -13,6 +13,7 @@
             INSTALL_SWOOLE: false
             INSTALL_XDEBUG: false
             INSTALL_ZIP: false
+            INSTALL_NODE: false
     image: php-{{PHP_VERSION}}-cli/app
     extra_hosts:
         - 'host.docker.internal:host-gateway'
