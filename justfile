@@ -3,14 +3,14 @@
 # === Service Management ===
 
 # Start specific services
-up *services:
+start *services:
     #!/usr/bin/env bash
     for service in {{services}}; do
         docker compose -p $service -f compose.$service.yml up -d
     done
 
 # Start all available services
-up-all:
+start-all:
     #!/usr/bin/env bash
     services=$(ls compose.*.yml | sed 's/compose\.//g' | sed 's/\.yml//g' | grep -v example)
     for service in $services; do
@@ -19,7 +19,7 @@ up-all:
     done
 
 # Stop specific services (or all if none specified)
-down *services:
+stop *services:
     #!/usr/bin/env bash
     if [ -z "{{services}}" ]; then
         just down-all
@@ -30,7 +30,7 @@ down *services:
     fi
 
 # Stop all services in proxy network
-down-all:
+stop-all:
     #!/usr/bin/env bash
     # Get containers from proxy network
     containers=$(docker ps --filter "network=proxy" --format "{{{{.Names}}}}" | sed 's/}}$//')
@@ -95,7 +95,7 @@ build-fresh *services:
     done
 
 # Build and start specific services
-up-build *services:
+start-build *services:
     #!/usr/bin/env bash
     for service in {{services}}; do
         docker compose -p $service -f compose.$service.yml up -d --build
@@ -217,3 +217,51 @@ reset *services:
         docker compose -p $service -f compose.$service.yml down -v
     done
     docker system prune -af
+
+# === Generators ===
+
+# Generate a new compose file from stubs/laravel.cli.stub wrapped by stubs/compose.stub
+# Usage: just gen-laravel-cli <service> <php_version> <path>
+# Example: just gen-laravel-cli blog 8.x ../blog
+gen-laravel-cli service php_version path:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    src="stubs/laravel.cli.stub"
+    wrapper="stubs/compose.stub"
+    dst="compose.{{service}}.yml"
+    if [ ! -f "$src" ]; then
+        echo "Stub not found: $src" >&2
+        exit 1
+    fi
+    if [ ! -f "$wrapper" ]; then
+        echo "Wrapper stub not found: $wrapper" >&2
+        exit 1
+    fi
+    if [ -f "$dst" ]; then
+        echo "Error: $dst already exists. Remove it or choose a different service name." >&2
+        exit 1
+    fi
+    # Build literal braces to avoid Just interpolation
+    open={{"{{"}}
+    close={{"}}"}}
+    # Create a temp file for the substituted service block
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    # Substitute placeholders in the inner stub
+    sed -e "s/${open}SERVICE${close}/{{service}}/g" \
+        -e "s/${open}PHP_VERSION${close}/{{php_version}}/g" \
+        -e "s#${open}PATH${close}#{{path}}#g" "$src" > "$tmp"
+    # Token to replace inside wrapper
+    token="${open}SERVICE${close}"
+    # Generate final compose file by injecting the indented service block and remove comments
+    awk -v indent="    " -v file="$tmp" -v token="$token" '
+      {
+        if (index($0, token)) {
+          while ((getline line < file) > 0) print indent line;
+          close(file);
+        } else {
+          print;
+        }
+      }
+    ' "$wrapper" | sed '/^[[:space:]]*#/d' > "$dst"
+    echo "Created $dst from $wrapper using $src"
