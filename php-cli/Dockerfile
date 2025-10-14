@@ -1,13 +1,16 @@
-ARG PHP_VERSION=8.3
 ARG COMPOSER_VERSION=2
+ARG NODE_VERSION=22
+ARG PHP_VERSION=8.3
 
 FROM composer:${COMPOSER_VERSION} AS composer
 
-FROM mlocati/php-extension-installer:2 AS extension_installer
+FROM mlocati/php-extension-installer:latest AS extension_installer
+
+FROM node:${NODE_VERSION}-alpine AS node
 
 FROM php:${PHP_VERSION}-cli-alpine
 
-ARG WWWGROUP=1000
+ARG WWWGROUP
 ARG INSTALL_GD=false
 ARG INSTALL_PCNTL=false
 ARG INSTALL_PDO_MYSQL=false
@@ -24,6 +27,11 @@ ENV SUPERVISOR_PHP_USER="sail"
 
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 COPY --from=extension_installer /usr/bin/install-php-extensions /usr/local/bin/
+COPY --from=node /usr/lib /usr/lib
+COPY --from=node /usr/local/share /usr/local/share
+COPY --from=node /usr/local/lib /usr/local/lib
+COPY --from=node /usr/local/include /usr/local/include
+COPY --from=node /usr/local/bin /usr/local/bin/
 
 RUN set -eux; \
     extensions=""; \
@@ -40,12 +48,9 @@ RUN apk add --no-cache \
     bash \
     fish \
     git \
+    shadow \
     su-exec \
     supervisor;
-
-RUN if [ "$INSTALL_NODE" = "true" ]; then \
-        apk add --no-cache nodejs npm; \
-    fi
 
 RUN addgroup -S -g ${WWWGROUP} sail
 RUN adduser -D -S -s /bin/bash -G sail -u 1337 sail

@@ -4,8 +4,9 @@
         dockerfile: Dockerfile
         args:
             WWWGROUP: '${WWWGROUP}'
-            PHP_VERSION: '{{PHP_VERSION}}'
             COMPOSER_VERSION: 2
+            NODE_VERSION: 22
+            PHP_VERSION: '{{PHP_VERSION}}'
             INSTALL_GD: false
             INSTALL_PCNTL: false
             INSTALL_PDO_MYSQL: false
