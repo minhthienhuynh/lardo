@@ -1,6 +1,6 @@
 ARG COMPOSER_VERSION=2
 ARG NODE_VERSION=22
-ARG PHP_VERSION=8.3
+ARG PHP_TAG=8.3-cli
 
 FROM composer:${COMPOSER_VERSION} AS composer
 
@@ -8,10 +8,10 @@ FROM mlocati/php-extension-installer:latest AS extension_installer
 
 FROM node:${NODE_VERSION}-alpine AS node
 
-FROM php:${PHP_VERSION}-fpm-alpine
+FROM php:${PHP_TAG}-alpine
 
 ARG WWWGROUP
-ARG TARGET_PATH=/var/www/html
+ARG WORKDIR=/var/www/html
 ARG INSTALL_GD=false
 ARG INSTALL_PCNTL=false
 ARG INSTALL_PDO_MYSQL=false
@@ -20,10 +20,10 @@ ARG INSTALL_SWOOLE=false
 ARG INSTALL_XDEBUG=false
 ARG INSTALL_ZIP=false
 
-WORKDIR ${TARGET_PATH}
+WORKDIR ${WORKDIR}
 
-ENV SUPERVISOR_PHP_COMMAND="/usr/local/sbin/php-fpm"
-ENV SUPERVISOR_PHP_USER="root"
+ENV SUPERVISOR_PHP_COMMAND="/usr/local/bin/php -d variables_order=EGPCS ${WORKDIR}/artisan serve --host=0.0.0.0"
+ENV SUPERVISOR_PHP_USER="sail"
 
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 COPY --from=extension_installer /usr/bin/install-php-extensions /usr/local/bin/
@@ -51,15 +51,13 @@ RUN apk add --no-cache \
     su-exec \
     supervisor;
 
-RUN addgroup -g ${WWWGROUP} sail
-RUN adduser -D -s /bin/sh -G sail -u 1337 sail
-RUN git config --global --add safe.directory ${TARGET_PATH}
+RUN addgroup -S -g ${WWWGROUP} sail
+RUN adduser -D -S -s /bin/sh -G sail -u 1337 sail
+RUN git config --global --add safe.directory ${WORKDIR}
 
 COPY start-container /usr/local/bin/start-container
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY php.ini /usr/local/etc/php/conf.d/99-sail.ini
 RUN chmod +x /usr/local/bin/start-container
-
-EXPOSE 9000/tcp
 
 ENTRYPOINT ["start-container"]

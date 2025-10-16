@@ -1,13 +1,13 @@
 {{SERVICE}}:
     build:
-        context: ./php-fpm
+        context: ./php
         dockerfile: Dockerfile
         args:
             WWWGROUP: '${WWWGROUP}'
-            TARGET_PATH: '/var/www/html'
-            COMPOSER_VERSION: 2
+            WORKDIR: '/var/www/html'
+            PHP_TAG: '{{PHP_VERSION}}-fpm'
             NODE_VERSION: 22
-            PHP_VERSION: '{{PHP_VERSION}}'
+            COMPOSER_VERSION: 2
             INSTALL_GD: false
             INSTALL_PCNTL: false
             INSTALL_PDO_MYSQL: false
@@ -27,6 +27,7 @@
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
         IGNITION_LOCAL_SITES_PATH: '${PWD}'
         SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm'
+        SUPERVISOR_PHP_USER: 'root'
     volumes:
         - '{{PATH}}:/var/www/html'
     networks:

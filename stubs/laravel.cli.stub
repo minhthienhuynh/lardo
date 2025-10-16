@@ -1,12 +1,13 @@
 {{SERVICE}}:
     build:
-        context: ./php-cli
+        context: ./php
         dockerfile: Dockerfile
         args:
             WWWGROUP: '${WWWGROUP}'
-            COMPOSER_VERSION: 2
+            WORKDIR: '/var/www/html'
+            PHP_TAG: '{{PHP_VERSION}}-cli'
             NODE_VERSION: 22
-            PHP_VERSION: '{{PHP_VERSION}}'
+            COMPOSER_VERSION: 2
             INSTALL_GD: false
             INSTALL_PCNTL: false
             INSTALL_PDO_MYSQL: false
@@ -18,14 +19,14 @@
     extra_hosts:
         - 'host.docker.internal:host-gateway'
     expose:
-        - '80'
+        - '8000'
     environment:
         WWWUSER: '${WWWUSER}'
         LARAVEL_SAIL: 1
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
         IGNITION_LOCAL_SITES_PATH: '${PWD}'
-        SUPERVISOR_PHP_COMMAND: '/usr/local/bin/php -d variables_order=EGPCS /var/www/html/artisan serve --host=0.0.0.0 --port=80'
+        SUPERVISOR_PHP_COMMAND: '/usr/local/bin/php -d variables_order=EGPCS /var/www/html/artisan serve --host=0.0.0.0'
     volumes:
         - '{{PATH}}:/var/www/html'
     networks:

@@ -1,5 +1,6 @@
 .env
 /.idea
 /logs
-/traefik/dynamic
-compose.*
+/caddy/conf/sites/*.conf
+/traefik/dynamic/*.yml
+compose.*.yml
