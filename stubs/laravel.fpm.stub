@@ -1,0 +1,33 @@
+{{SERVICE}}:
+    build:
+        context: ./php-fpm
+        dockerfile: Dockerfile
+        args:
+            WWWGROUP: '${WWWGROUP}'
+            TARGET_PATH: '/var/www/html'
+            COMPOSER_VERSION: 2
+            NODE_VERSION: 22
+            PHP_VERSION: '{{PHP_VERSION}}'
+            INSTALL_GD: false
+            INSTALL_PCNTL: false
+            INSTALL_PDO_MYSQL: false
+            INSTALL_REDIS: false
+            INSTALL_SWOOLE: false
+            INSTALL_XDEBUG: false
+            INSTALL_ZIP: false
+    image: php-{{PHP_VERSION}}-cli/app
+    extra_hosts:
+        - 'host.docker.internal:host-gateway'
+    expose:
+        - '9000'
+    environment:
+        WWWUSER: '${WWWUSER}'
+        LARAVEL_SAIL: 1
+        XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+        XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
+        IGNITION_LOCAL_SITES_PATH: '${PWD}'
+        SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm'
+    volumes:
+        - '{{PATH}}:/var/www/html'
+    networks:
+        - sail
