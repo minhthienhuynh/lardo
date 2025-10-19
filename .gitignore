@@ -2,5 +2,6 @@
 /.idea
 /logs
 /caddy/conf/sites/*.conf
+/nginx/sites/*.conf
 /traefik/dynamic/*.yml
 compose.*.yml
