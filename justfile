@@ -5,7 +5,6 @@ import "./justfile.dist"
 set allow-duplicate-recipes
 
 # === Service Management ===
-# Aliases for common commands (using dc internally)
 
 # Start specific services with optional docker compose flags
 up *args:
@@ -115,6 +114,16 @@ reset *services:
     just down {{services}} -v
     just clean
     just up {{services}}
+
+# === Hosts Management ===
+
+# Add domain to hosts file
+add-host domain service="":
+    bash scripts/add-to-hosts.sh {{domain}} {{service}}
+
+# Remove domain from hosts file
+remove-host domain service="":
+    bash scripts/remove-from-hosts.sh {{domain}} {{service}}
 
 # === Generators ===
 

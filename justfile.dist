@@ -1,7 +1,7 @@
 # Set shell for Windows compatibility
 set shell := ["bash", "-c"]
 
-# Docker compose operations (cross-platform)
+# Docker compose operations
 docker-compose *args:
     #!/usr/bin/env bash
     bash scripts/docker-compose.sh {{args}}

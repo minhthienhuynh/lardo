@@ -45,6 +45,10 @@ fi
 mkdir -p "caddy/sites"
 sed -e "s/{{SERVICE}}/$SERVICE/g" \
     -e "s/{{DOMAIN}}/$DOMAIN/g" "stubs/caddy_$MODE.conf.stub" > "caddy/sites/$SERVICE.conf"
+
+# Add domain to hosts file using separate script
+bash "$(dirname "$0")/add-to-hosts.sh" "$DOMAIN" "$SERVICE"
+
 echo "Created $dst"
 echo "Config: caddy/sites/$SERVICE.conf"
 echo "Start: just up caddy $SERVICE"
