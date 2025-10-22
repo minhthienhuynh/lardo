@@ -9,16 +9,17 @@ services:
       - "${HTTPS_PORT:-443}:443"
       - "${HTTPS_PORT:-443}:443/udp"
     volumes:
-      - $PWD/caddy/conf:/etc/caddy
+      - $PWD/caddy:/etc/caddy
+      - $PWD/../www:/var/www
       - caddy_data:/data
       - caddy_config:/config
-      - ../www:/var/www
     networks:
       - sail
 
 networks:
   sail:
     name: proxy
+    external: true
 
 volumes:
   caddy_data:

@@ -1,0 +1,3 @@
+laravel.test:80 {
+    reverse_proxy laravel:8000
+}

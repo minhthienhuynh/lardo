@@ -4,13 +4,14 @@ services:
     ports:
       - '${APP_PORT:-80}:80'
     volumes:
-      - './nginx/sites:/etc/nginx/sites-available'
-      - './nginx/nginx.conf:/etc/nginx/nginx.conf:ro'
-      - './logs/nginx:/var/log/nginx'
-      - '../www:/var/www'
+      - '$PWD/nginx/sites:/etc/nginx/sites-available'
+      - '$PWD/nginx/nginx.conf:/etc/nginx/nginx.conf:ro'
+      - '$PWD/logs/nginx:/var/log/nginx'
+      - '$PWD/../www:/var/www'
     networks:
       - sail
 
 networks:
   sail:
     name: proxy
+    external: true

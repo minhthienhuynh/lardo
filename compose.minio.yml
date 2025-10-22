@@ -24,6 +24,7 @@ services:
 networks:
   sail:
     name: proxy
+    external: true
 
 volumes:
   sail-minio:

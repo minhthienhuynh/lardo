@@ -1,0 +1,90 @@
+# Set shell for Windows compatibility
+set shell := ["bash", "-c"]
+
+# Docker compose operations (cross-platform)
+docker-compose *args:
+    #!/usr/bin/env bash
+    bash scripts/docker-compose.sh {{args}}
+
+# Alias for docker-compose
+dc *args:
+    just docker-compose {{args}}
+
+# Create and start containers
+up *args:
+    just dc up {{args}}
+
+# Stop and remove containers, networks
+down *args:
+    just dc down {{args}}
+
+# Stop services
+stop *args:
+    just dc stop {{args}}
+
+# Start services
+start *args:
+    just dc start {{args}}
+
+# Restart service containers
+restart *args:
+    just dc restart {{args}}
+
+# Build or rebuild services
+build *args:
+    just dc build {{args}}
+
+# Pull service images
+pull *args:
+    just dc build {{args}}
+
+# View service logs
+logs *args:
+    just dc logs {{args}}
+
+# List service containers
+ps *args:
+    just dc ps {{args}}
+
+# List available compose files
+ls:
+    ls -la compose.*.yml 2>/dev/null || echo "No compose files found"
+
+# Alias for docker-compose-exec
+dce *args:
+    just docker-compose exec {{args}}
+
+# Execute command in container (using cross-platform exec script)
+exec *args:
+    just dce {{args}}
+
+# Show help
+help:
+    @echo "Docker Compose Wrapper using Just"
+    @echo "================================="
+    @echo ""
+    @echo "Single Service Commands:"
+    @echo "  just up <service>           Start service"
+    @echo "  just down <service>         Stop and remove service"
+    @echo "  just stop <service>         Stop service"
+    @echo "  just start <service>        Start existing service"
+    @echo "  just restart <service>      Restart service"
+    @echo "  just build <service>        Build service"
+    @echo "  just pull <service>         Pull service images"
+    @echo "  just logs <service>         View service logs"
+    @echo "  just ps <service>           List service containers"
+    @echo "  just exec <service> <cmd>   Execute command in service"
+    @echo ""
+    @echo "Utility:"
+    @echo "  just ls                     List available compose files"
+    @echo "  just help                   Show this help"
+    @echo ""
+    @echo "Examples:"
+    @echo "  just up laravel"
+    @echo "  just logs laravel --tail 100"
+    @echo "  just exec laravel php artisan migrate"
+    @echo "  just exec laravel bash"
+
+# Default recipe shows help
+default:
+    @just help

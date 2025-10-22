@@ -1,7 +1,8 @@
 .env
 /.idea
+/.vscode
 /logs
-/caddy/conf/sites/*.conf
+/caddy/sites/*.conf
 /nginx/sites/*.conf
 /traefik/dynamic/*.yml
 compose.*.yml

@@ -4,7 +4,7 @@
         dockerfile: Dockerfile
         args:
             WWWGROUP: '${WWWGROUP}'
-            WORKDIR: '/var/www/html'
+            WORKDIR: '/var/www/{{SERVICE}}'
             PHP_TAG: '{{PHP_VERSION}}-fpm'
             NODE_VERSION: 22
             COMPOSER_VERSION: 2
@@ -15,7 +15,7 @@
             INSTALL_SWOOLE: false
             INSTALL_XDEBUG: false
             INSTALL_ZIP: false
-    image: php-{{PHP_VERSION}}-cli/app
+    image: php-{{PHP_VERSION}}-fpm/app
     extra_hosts:
         - 'host.docker.internal:host-gateway'
     expose:
@@ -29,6 +29,6 @@
         SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm'
         SUPERVISOR_PHP_USER: 'root'
     volumes:
-        - '{{PATH}}:/var/www/html'
+        - '$PWD/../www/{{SERVICE}}:/var/www/{{SERVICE}}'
     networks:
         - sail
