@@ -1,205 +1,493 @@
-# Laradock
+# Laravel Docker Environment
 
-Docker Compose orchestration for multiple Laravel applications behind a Traefik reverse proxy.
+<p align="center">
+<a href="https://gitlab.com/hmt-packages/laradock"><img src="https://img.shields.io/badge/Laravel-Ready-green.svg" alt="Laravel Ready"></a>
+<a href="https://gitlab.com/hmt-packages/laradock"><img src="https://img.shields.io/badge/Docker-Compose-blue.svg" alt="Docker Compose"></a>
+<a href="https://gitlab.com/hmt-packages/laradock"><img src="https://img.shields.io/badge/Traefik-v3-orange.svg" alt="Traefik v3"></a>
+</p>
 
-This repository provides:
-- A ready-to-run Traefik v3 proxy on a shared Docker network (proxy)
-- Justfile commands to start/stop/build services consistently
-- Stubs and a generator to create new Laravel CLI app services quickly
+## Introduction
 
-## Prerequisites
+A full PHP development environment for Docker. It supports a variety of common services, all pre-configured to provide a wonderful PHP development environment.
 
-- Docker and Docker Compose
-- [just](https://github.com/casey/just) command runner
-- A local DNS entry for your domains (for example by editing hosts file)
+**Features:**
+- 🚀 **Multi-Application Support** - Run multiple Laravel applications simultaneously
+- 🔄 **Reverse Proxy** - Traefik v3 with automatic service discovery
+- 📦 **Service Templates** - Pre-configured stubs for rapid deployment
+- 🛠️ **Cross-Platform** - Works on Windows, macOS, and Linux
+- ⚡ **Just Commands** - Simple task runner for common operations
 
-## Traefik Proxy (core of the setup)
+## Table of Contents
 
-Traefik routes incoming HTTP(S) traffic to your containers using Docker labels.
+- [Installation](#installation)
+- [Getting Started](#getting-started)
+- [Configuration](#configuration)
+- [Services](#services)
+- [Laravel Applications](#laravel-applications)
+- [Reverse Proxy](#reverse-proxy)
+- [Commands](#commands)
+- [Troubleshooting](#troubleshooting)
 
-- Compose file: compose.traefik.yml
-- Network: proxy (declared as networks.sail.name=proxy)
-- Default ports (configurable via .env):
-  - HTTP_PORT=80, HTTPS_PORT=443, DASHBOARD_PORT=8080
-- Dynamic config folder: traefik/dynamic
-- Docker provider: exposedByDefault=false (you must add traefik.enable=true on services you want to expose)
+## Installation
 
-Quick start Traefik
+### Prerequisites
 
-```bash
-# Start Traefik
-just start traefik
+Before you begin, ensure you have the following installed:
 
-# Check status and logs
-just status traefik
-just logs traefik
+- [Docker](https://docs.docker.com/get-docker/) (20.10+)
+- [Docker Compose](https://docs.docker.com/compose/install/) (v2.0+)
+- [Just](https://github.com/casey/just) command runner
+
+### Quick Start
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://gitlab.com/hmt-packages/laradock.git
+   cd laradock
+   ```
+
+2. **Copy environment file:**
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **Create and start Laravel service with Caddy:**
+   ```bash
+   just add-laravel-caddy blog 8.3 cli blog.test
+   just up caddy blog
+   ```
+
+   **Or with Traefik:**
+   ```bash
+   just add-laravel-traefik blog 8.3 blog.test
+   just up traefik blog
+   ```
+
+4. **Access your application:**
+   - Add to hosts file: `127.0.0.1 blog.test`
+   - Open: http://blog.test
+
+## Getting Started
+
+### Project Structure
+
+```
+docker-env/             # Docker environment
+├── caddy/              # Caddy web server configurations
+├── nginx/              # Nginx configurations  
+├── php/                # PHP configurations and Dockerfiles
+├── sail/               # Laravel Sail integration
+├── scripts/            # Automation scripts
+├── stubs/              # Service templates
+├── traefik/            # Traefik reverse proxy configurations
+├── .env                # Environment variables
+├── justfile            # Task runner commands
+└── compose.*.yml       # Docker Compose service definitions
+
+www/                    # Your Laravel applications (same level as docker-env)
+├── blog/               # Laravel application
+├── api/                # Another Laravel application
+└── shop/               # Yet another Laravel application
 ```
 
-Dashboard
+### Environment Configuration
 
-- URL: http://traefik.test (HTTP, entrypoint web)
-- Auth: Basic auth controlled by env DASHBOARD_AUTH_HASH (bcrypt/MD5-APR1 compatible string)
-- To set a user:password, generate a hash (examples):
-  - Using openssl (apr1): openssl passwd -apr1 yourpassword
-  - Using htpasswd (bcrypt): htpasswd -nbB user pass | sed -e 's/\$/\$\$/g'
-  - Put the resulting string into .env as DASHBOARD_AUTH_HASH
-
-Notes
-
-- Traefik is configured with --providers.docker.network=proxy, so apps must connect to that network and be labeled accordingly.
-- HTTPS is present but commented in compose.traefik.yml; you can enable TLS later if needed.
-
-Optional: Create a dynamic route config from example
-
-- Traefik also loads dynamic configuration files from traefik/dynamic (providers.file.directory=/dynamic).
-- You can create a new router/service config by copying the example and editing host and upstream target.
-
-Example:
+The `.env` file contains all the configuration options:
 
 ```bash
-# Create a dynamic config file similar to traefik/dynamic/conf.yml.example
-cp traefik/dynamic/conf.yml.example traefik/dynamic/myapp.yml
+# Proxy Ports
+HTTP_PORT=80
+HTTPS_PORT=443
+DASHBOARD_PORT=8080
 
-# Edit traefik/dynamic/myapp.yml:
-# - Change routers.my-router.rule to your domain, e.g. Host(`myapp.test`)
-# - Change services.my-service.loadBalancer.servers[0].url to your upstream URL,
-#   e.g. http://host.docker.internal:8000 or http://<container-name>:<port>
+# Traefik Dashboard Authentication
+DASHBOARD_AUTH_HASH=admin:$2y$10$...
 
-# Apply changes (Traefik will watch the directory; restarting also works)
-just restart traefik
+# Database Credentials
+MYSQL_ROOT_PASSWORD=root
+MYSQL_DATABASE=default
+MYSQL_USER=default
+MYSQL_PASSWORD=secret
+
+# Application Paths (relative to docker environment directory)
+APP_CODE_PATH_HOST=../www
+DATA_PATH_HOST=./data
 ```
 
-## Creating and exposing Laravel services
+## Services
 
-Step 1 — Generate a service compose file from the stub
+### Available Services
+
+This environment provides a comprehensive set of services through Docker Compose:
+
+#### Web Servers
+- **Caddy** - Modern web server with automatic HTTPS
+- **Nginx** - High-performance web server
+- **Traefik** - Cloud-native reverse proxy
+
+#### PHP Runtimes
+- **PHP-FPM** - FastCGI Process Manager (7.4, 8.0, 8.1, 8.2, 8.3)
+- **PHP-CLI** - Command Line Interface
+
+#### Databases
+- **MySQL** - Popular relational database
+- **PostgreSQL** - Advanced relational database
+- **MariaDB** - MySQL-compatible database
+- **MongoDB** - Document database
+
+#### Caching & Queues
+- **Redis** - In-memory data structure store
+- **Valkey** - Redis-compatible cache
+- **Memcached** - Distributed memory caching
+- **RabbitMQ** - Message broker
+
+#### Search & Analytics
+- **Meilisearch** - Lightning-fast search engine
+- **Typesense** - Open-source search engine
+
+#### Development Tools
+- **Mailpit** - Email testing tool
+- **MinIO** - S3-compatible object storage
+- **Soketi** - WebSocket server
+
+### Service Management
+
+Start services:
+```bash
+just up traefik caddy mysql redis
+```
+
+Stop services:
+```bash
+just down traefik caddy mysql redis
+```
+
+View service status:
+```bash
+just status
+```
+
+View logs:
+```bash
+just logs caddy
+```
+
+## Laravel Applications
+
+### Creating Applications
+
+#### Method 1: Using Caddy (Recommended)
+
+Create a new Laravel application with Caddy web server:
 
 ```bash
-# Syntax
-just gen-laravel-cli <service_name> <php_version> <path_to_app>
+# CLI mode (Artisan serve)
+just add-laravel-cli-caddy myapp 8.3 myapp.test
 
-# Example
-just gen-laravel-cli myapp 8.x ../myapp
+# FPM mode (PHP-FPM + Caddy)
+just add-laravel-fpm-caddy myapp 8.3 myapp.test
 ```
 
-This creates compose.<service_name>.yml by injecting stubs/laravel.cli.stub into stubs/compose.stub and replacing placeholders:
-- {{SERVICE}} => <service_name>
-- {{PHP_VERSION}} => <php_version>
-- {{PATH}} => <path_to_app>
-- Note: All comment lines from the stubs are removed in the generated file.
+#### Method 2: Using Traefik
 
-Step 2 — Add Traefik labels to expose the service
+Create a Laravel application with Traefik labels:
 
-Edit compose.<service>.yml and under the <service> block add labels. Example for domain myapp.test serving the Laravel dev server on port 80 inside the container:
+```bash
+just add-laravel-traefik myapp 8.3 myapp.test
+```
+
+#### Method 3: Manual Configuration
+
+1. **Generate service file:**
+   ```bash
+   just add-laravel myapp 8.3 cli caddy myapp.test
+   ```
+
+2. **Customize the generated `compose.myapp.yml`:**
+   ```yaml
+   services:
+     myapp:
+       build:
+         context: ./php
+         dockerfile: Dockerfile-8.3
+       volumes:
+         - ./www/myapp:/var/www/html
+       networks:
+         - proxy
+       labels:
+         - "traefik.enable=true"
+         - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
+   ```
+
+### Application Structure
+
+When you create a Laravel application, the following structure is created:
+
+```
+www/
+└── myapp/                  # Your Laravel application
+    ├── app/
+    ├── bootstrap/
+    ├── config/
+    ├── database/
+    ├── public/
+    ├── resources/
+    ├── routes/
+    ├── storage/
+    ├── tests/
+    ├── vendor/
+    ├── .env
+    ├── artisan
+    ├── composer.json
+    └── composer.lock
+```
+
+### Working with Applications
+
+#### Accessing Application Shell
+
+```bash
+# Access application container
+just shell myapp
+
+# Run as sail user
+just exec-sail myapp bash
+
+# Execute Artisan commands
+just exec-sail myapp php artisan migrate
+just exec-sail myapp php artisan make:controller UserController
+```
+
+#### Common Laravel Commands
+
+```bash
+# Install dependencies
+just exec-sail myapp composer install
+
+# Run migrations
+just exec-sail myapp php artisan migrate
+
+# Generate application key
+just exec-sail myapp php artisan key:generate
+
+# Clear caches
+just exec-sail myapp php artisan cache:clear
+just exec-sail myapp php artisan config:clear
+just exec-sail myapp php artisan view:clear
+
+# Run tests
+just exec-sail myapp php artisan test
+```
+
+## Reverse Proxy
+
+### Traefik Configuration
+
+Traefik automatically discovers services through Docker labels and routes traffic accordingly.
+
+#### Dashboard Access
+
+- **URL:** http://traefik.test:8080
+- **Authentication:** Basic Auth (configured via `DASHBOARD_AUTH_HASH`)
+
+#### Service Labels
+
+Add these labels to your services for automatic discovery:
 
 ```yaml
-services:
-  myapp:
-    # ... existing config generated by the stub ...
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
-      - "traefik.http.routers.myapp.entrypoints=web"
-      - "traefik.http.services.myapp.loadbalancer.server.port=80"
+labels:
+  - "traefik.enable=true"
+  - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
+  - "traefik.http.routers.myapp.entrypoints=web"
+  - "traefik.http.services.myapp.loadbalancer.server.port=80"
 ```
 
-Optional improvements:
-- Add middlewares (e.g., gzip, auth) via labels or via traefik/dynamic/*.yml.
-- If you later enable TLS, add router tls labels or a certificate resolver.
+#### Dynamic Configuration
 
-Step 3 — Start and test your service
+Create dynamic routing rules in `traefik/dynamic/`:
 
+```yaml
+# traefik/dynamic/myapp.yml
+http:
+  routers:
+    myapp:
+      rule: "Host(`myapp.test`)"
+      service: "myapp"
+  services:
+    myapp:
+      loadBalancer:
+        servers:
+          - url: "http://myapp:80"
+```
+
+### Caddy Configuration
+
+Caddy provides automatic HTTPS and simpler configuration:
+
+```caddyfile
+# caddy/sites/myapp.conf
+myapp.test {
+    reverse_proxy myapp:80
+}
+```
+
+## Commands
+
+### Service Management
+
+| Command | Description |
+|---------|-------------|
+| `just up <services>` | Start services |
+| `just down <services>` | Stop services |
+| `just restart <services>` | Restart services |
+| `just status [services]` | Show service status |
+| `just logs <services>` | View service logs |
+| `just build <services>` | Build service images |
+| `just build-up <services>` | Build and start services |
+
+### Application Management
+
+| Command | Description |
+|---------|-------------|
+| `just add-laravel <name> <php> <mode> <server> [domain]` | Create Laravel app |
+| `just add-laravel-caddy <name> <php> <mode> [domain]` | Create with Caddy |
+| `just add-laravel-traefik <name> <php> [domain]` | Create with Traefik |
+| `just shell <service>` | Access container shell |
+| `just exec <service> <command>` | Execute command |
+| `just exec-sail <service> <command>` | Execute as sail user |
+
+### Network & Cleanup
+
+| Command | Description |
+|---------|-------------|
+| `just network` | Show proxy network info |
+| `just clean` | Clean unused containers/images |
+| `just reset <services>` | Reset services (remove volumes) |
+| `just stop-all` | Stop all proxy network services |
+| `just restart-all` | Restart all proxy network services |
+
+### Examples
+
+#### Using Caddy (Recommended)
 ```bash
-# Start Traefik (if not already running) and your app
-just start traefik myapp
+# Create and start Laravel service with Caddy
+just add-laravel-caddy blog 8.3 cli blog.test
+just up caddy blog mysql redis
 
-# Verify containers are up
-just status traefik myapp
-
-# Tail logs
-just logs traefik myapp
+# Access application
+# Add to hosts: 127.0.0.1 blog.test
+# Open: http://blog.test
 ```
 
-Add a hosts entry pointing myapp.test to 127.0.0.1 (or your Docker host IP):
-
-```
-127.0.0.1  myapp.test traefik.test
-```
-
-Open http://myapp.test in your browser.
-
-## Service management with just
-
-Common recipes
-
+#### Using Traefik
 ```bash
-# Start services
-just start <service1> <service2> ...
+# Create and start Laravel service with Traefik
+just add-laravel-traefik api 8.3 api.test
+just up traefik api mysql redis
 
-# Stop services
-just stop <service1> <service2> ...
+# Access Traefik dashboard: http://traefik.test:8080
+# Access application: http://api.test
+```
 
-# Restart services
-just restart <service1> <service2> ...
+#### Working with Applications
+```bash
+# View logs
+just logs blog
 
-# Show status (for given or running services)
-just status [<service1> <service2> ...]
+# Access shell
+just shell blog
 
-# Build
-just build <service1> <service2> ...
+# Run Laravel commands
+just exec-sail blog php artisan migrate
+just exec-sail blog composer install
 
-# Build without cache
-just build-fresh <service1> <service2> ...
-
-# Build and start
-just start-build <service1> <service2> ...
-
-# View logs (follow)
-just logs <service1> <service2> ...
-
-# Exec/interactive shell
-just exec <service> <command>
-just shell <service>
-
-# Inspect the proxy network
-just network
-
-# Clean and reset
+# Clean up
+just down blog
 just clean
-just reset <service1> <service2> ...
 ```
-
-## Example: full flow
-
-```bash
-# 1) Generate a new Laravel CLI service using PHP 8.x
-just gen-laravel-cli blog 8.x ../blog
-
-# 2) Add labels to compose.blog.yml (see example above) with domain blog.test
-
-# 3) Start proxy and app
-just start traefik blog
-
-# 4) Check and browse
-just status traefik blog
-open http://blog.test
-```
-
-## Configuration layout
-
-- compose.traefik.yml — Traefik proxy service and its ports/labels
-- compose.minio.yml — MinIO object storage
-- compose.\<service\>.yml — Your app services (generated via just gen-laravel-cli)
-- traefik/dynamic/*.yml — Optional dynamic config files loaded by Traefik
-- .env — Environment variables (HTTP_PORT, HTTPS_PORT, DASHBOARD_PORT, DASHBOARD_AUTH_HASH, etc.)
 
 ## Troubleshooting
 
-- Port already in use: Change HTTP_PORT/HTTPS_PORT/DASHBOARD_PORT in .env.
-- DNS/hosts not resolving: Ensure your system hosts file maps *.test domains to 127.0.0.1.
-- 404 from Traefik: Check that your service has traefik.enable=true and correct rule/entrypoints/port.
-- Service healthy but no response: Verify the internal port (loadbalancer.server.port) matches the app’s listening port.
-- Dashboard auth failing: Recreate DASHBOARD_AUTH_HASH and restart Traefik: just restart traefik.
+### Common Issues
 
-## Network
+#### Port Conflicts
 
-All services connect to the shared Docker network named proxy (declared as networks.sail.name=proxy). This is how Traefik reaches your containers.
+**Problem:** Port already in use
+```
+Error: bind: address already in use
+```
+
+**Solution:** Change ports in `.env`:
+```bash
+HTTP_PORT=8080
+HTTPS_PORT=8443
+DASHBOARD_PORT=8081
+```
+
+#### DNS Resolution
+
+**Problem:** Domain not resolving
+```
+This site can't be reached
+```
+
+**Solution:** Add to your hosts file:
+```bash
+# /etc/hosts (Linux/macOS) or C:\Windows\System32\drivers\etc\hosts (Windows)
+127.0.0.1 myapp.test traefik.test
+```
+
+#### Service Not Accessible
+
+**Problem:** 404 from Traefik
+
+**Solution:** Check service labels:
+```yaml
+labels:
+  - "traefik.enable=true"
+  - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
+  - "traefik.http.routers.myapp.entrypoints=web"
+  - "traefik.http.services.myapp.loadbalancer.server.port=80"
+```
+
+#### Permission Issues
+
+**Problem:** Permission denied in containers
+
+**Solution:** Use sail user:
+```bash
+just exec-sail myapp composer install
+```
+
+### Debug Commands
+
+```bash
+# Check service status
+just status
+
+# View service logs
+just logs traefik
+just logs myapp
+
+# Inspect network
+just network
+docker network inspect proxy
+
+# Check container processes
+docker ps --filter "network=proxy"
+
+# Test connectivity
+just exec myapp curl -I http://traefik.test:8080
+```
+
+### Getting Help
+
+- Review service logs: `just logs <service>`
+- Inspect network configuration: `just network`
+- Check the project repository: https://gitlab.com/hmt-packages/laradock
+
+---
+
+## License
+
+This project is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).

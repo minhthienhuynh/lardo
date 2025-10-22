@@ -17,8 +17,8 @@ services:
 
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # - ./traefik/certs:/certs:ro
-      - ./traefik/dynamic:/dynamic:ro
+      # - $PWD/traefik/certs:/certs:ro
+      - $PWD/traefik/dynamic:/dynamic:ro
 
     command:
       # EntryPoints
@@ -64,3 +64,4 @@ services:
 networks:
   sail:
     name: proxy
+    external: true

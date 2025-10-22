@@ -28,6 +28,6 @@
         IGNITION_LOCAL_SITES_PATH: '${PWD}'
         SUPERVISOR_PHP_COMMAND: '/usr/local/bin/php -d variables_order=EGPCS /var/www/html/artisan serve --host=0.0.0.0'
     volumes:
-        - '{{PATH}}:/var/www/html'
+        - '$PWD/../www/{{SERVICE}}:/var/www/html'
     networks:
         - sail
