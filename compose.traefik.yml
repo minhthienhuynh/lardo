@@ -64,4 +64,3 @@ services:
 networks:
   sail:
     name: proxy
-    external: true

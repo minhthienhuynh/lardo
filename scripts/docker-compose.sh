@@ -57,7 +57,7 @@ shift
 # Handle exec command separately
 if [ "$command" = "exec" ]; then
     exec_script="$(dirname "$0")/docker-compose-exec.sh"
-    exec "$exec_script" "$@"
+    exec bash "$exec_script" "$@"
 fi
 
 # Parse arguments into services and options

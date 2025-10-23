@@ -11,6 +11,8 @@ fi
 
 if [ "$(stat -c '%U:%G' /var/www/html)" != "sail:sail" ]; then
     chown -R sail:sail /var/www/html
+    chown -R 777 /var/www/html/bootstrap/cache
+    chown -R 777 /var/www/html/stogare
 fi
 
 if [ ! -d /.composer ]; then

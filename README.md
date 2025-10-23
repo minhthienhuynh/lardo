@@ -154,12 +154,12 @@ This environment provides a comprehensive set of services through Docker Compose
 
 Start services:
 ```bash
-just up traefik caddy mysql redis
+just up [SERVICE...]
 ```
 
 Stop services:
 ```bash
-just down traefik caddy mysql redis
+just down [SERVICE...]
 ```
 
 View service status:
@@ -169,7 +169,7 @@ just status
 
 View logs:
 ```bash
-just logs caddy
+just logs [SERVICE]
 ```
 
 ## Laravel Applications
@@ -431,11 +431,41 @@ DASHBOARD_PORT=8081
 This site can't be reached
 ```
 
-**Solution:** Add to your hosts file:
+**Solution 1:** Add to your hosts file (requires admin rights):
+
+Using the built-in command:
+```bash
+just add-host myapp.test
+just add-host traefik.test
+```
+
+Or manually edit hosts file:
 ```bash
 # /etc/hosts (Linux/macOS) or C:\Windows\System32\drivers\etc\hosts (Windows)
 127.0.0.1 myapp.test traefik.test
 ```
+
+**Solution 2:** Use Chrome host resolver rules (no admin rights required):
+
+If you don't have admin rights to modify the hosts file, you can use Chrome's host resolver rules:
+
+```bash
+# Windows
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --host-resolver-rules="MAP *.test 127.0.0.1"
+
+# macOS
+/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --host-resolver-rules="MAP *.test 127.0.0.1"
+
+# Linux
+google-chrome --host-resolver-rules="MAP *.test 127.0.0.1"
+```
+
+This maps all domains matching your `WILDCARD_DOMAIN` pattern to localhost. Replace `*.test` with your actual `WILDCARD_DOMAIN` value from `.env`.
+
+**Alternative:** Create a Chrome shortcut with the host resolver rules:
+1. Right-click Chrome shortcut → Properties
+2. Add to Target: `--host-resolver-rules="MAP *.test 127.0.0.1"`
+3. Save and use this shortcut to launch Chrome
 
 #### Service Not Accessible
 

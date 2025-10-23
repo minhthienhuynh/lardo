@@ -136,10 +136,20 @@ remove-host domain service="":
 #   just add-laravel api 8.2 fpm traefik api.example.com
 add-laravel service="laravel" php_version="8.3" mode="cli" server="caddy" domain="":
     #!/usr/bin/env bash
-    if [ "{{server}}" = "traefik" ]; then
-        bash scripts/gen-laravel-traefik-service.sh {{service}} {{php_version}} {{mode}} {{domain}}
+    # If no domain provided, use service name + WILDCARD_DOMAIN
+    if [ -z "{{domain}}" ]; then
+        # Load WILDCARD_DOMAIN from .env file
+        WILDCARD_DOMAIN=$(grep "^WILDCARD_DOMAIN=" .env | cut -d'=' -f2)
+        # Replace * with service name
+        domain="${WILDCARD_DOMAIN/\*/${{service}}}"
     else
-        bash scripts/gen-laravel-caddy-service.sh {{service}} {{php_version}} {{mode}} {{domain}}
+        domain="{{domain}}"
+    fi
+    
+    if [ "{{server}}" = "traefik" ]; then
+        bash scripts/gen-laravel-traefik-service.sh {{service}} {{php_version}} {{mode}} "$domain"
+    else
+        bash scripts/gen-laravel-caddy-service.sh {{service}} {{php_version}} {{mode}} "$domain"
     fi
 
 add-laravel-traefik service="laravel" php_version="8.3" domain="":

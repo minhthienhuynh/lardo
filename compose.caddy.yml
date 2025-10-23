@@ -19,7 +19,6 @@ services:
 networks:
   sail:
     name: proxy
-    external: true
 
 volumes:
   caddy_data:
