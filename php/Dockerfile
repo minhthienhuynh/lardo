@@ -17,11 +17,13 @@ ARG INSTALL_PCNTL=false
 ARG INSTALL_PDO_MYSQL=false
 ARG INSTALL_REDIS=false
 ARG INSTALL_SWOOLE=false
+ARG INSTALL_SOCKETS=false
 ARG INSTALL_XDEBUG=false
 ARG INSTALL_ZIP=false
 
 WORKDIR ${WORKDIR}
 
+ENV WORKDIR=${WORKDIR}
 ENV SUPERVISOR_PHP_COMMAND="/usr/local/bin/php -d variables_order=EGPCS ${WORKDIR}/artisan serve --host=0.0.0.0"
 ENV SUPERVISOR_PHP_USER="sail"
 
@@ -39,13 +41,15 @@ RUN set -eux; \
     [ "$INSTALL_PCNTL" = "true" ] && extensions="$extensions pcntl"; \
     [ "$INSTALL_PDO_MYSQL" = "true" ] && extensions="$extensions pdo_mysql"; \
     [ "$INSTALL_REDIS" = "true" ] && extensions="$extensions redis"; \
+    [ "$INSTALL_SOCKETS" = "true" ] && extensions="$extensions sockets"; \
     [ "$INSTALL_SWOOLE" = "true" ] && extensions="$extensions swoole"; \
     [ "$INSTALL_XDEBUG" = "true" ] && extensions="$extensions xdebug"; \
     [ "$INSTALL_ZIP" = "true" ] && extensions="$extensions zip"; \
     [ -n "$extensions" ] && install-php-extensions $extensions || true
 
 RUN apk add --no-cache \
-    fish \
+    zsh \
+    curl \
     git \
     shadow \
     su-exec \
@@ -54,6 +58,11 @@ RUN apk add --no-cache \
 RUN addgroup -S -g ${WWWGROUP} sail
 RUN adduser -D -S -s /bin/sh -G sail -u 1337 sail
 RUN git config --global --add safe.directory ${WORKDIR}
+
+# Install oh-my-zsh and zsh-autosuggestions for sail user
+RUN su-exec sail sh -c "$(curl -fsSL https://raw.github.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+RUN su-exec sail git clone https://github.com/zsh-users/zsh-autosuggestions /home/sail/.oh-my-zsh/custom/plugins/zsh-autosuggestions
+RUN su-exec sail sed -i 's/plugins=(git)/plugins=(git zsh-autosuggestions)/' /home/sail/.zshrc
 
 COPY start-container /usr/local/bin/start-container
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf

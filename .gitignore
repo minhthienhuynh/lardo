@@ -1,4 +1,5 @@
 .env
+/.composer
 /.idea
 /.vscode
 /logs

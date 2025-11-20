@@ -12,6 +12,7 @@
             INSTALL_PCNTL: false
             INSTALL_PDO_MYSQL: false
             INSTALL_REDIS: false
+            INSTALL_SOCKETS: false
             INSTALL_SWOOLE: false
             INSTALL_XDEBUG: false
             INSTALL_ZIP: false
@@ -29,6 +30,6 @@
         SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm'
         SUPERVISOR_PHP_USER: 'root'
     volumes:
-        - '$PWD/../www/{{SERVICE}}:/var/www/{{SERVICE}}'
+        - '${APP_CODE_PATH_HOST}/{{SERVICE}}:/var/www/{{SERVICE}}'
     networks:
         - sail
