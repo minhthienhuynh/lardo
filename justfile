@@ -8,47 +8,46 @@ set allow-duplicate-recipes
 
 # Start specific services with optional docker compose flags
 up *args:
-    just dc up {{args}} -d
+    @just dc up {{args}} -d
 
 # Stop all services in proxy network with optional docker options
 stop-all *args:
-    #!/usr/bin/env bash
-    echo "Stopping all services in proxy network..."
-    # Get containers in proxy network and stop them directly
-    containers=$(docker network inspect proxy --format '{{ "{{" }}range .Containers{{ "}}" }}{{ "{{" }}.Name{{ "}}" }} {{ "{{" }}end{{ "}}" }}')
-    for container in $containers; do
-        if [ -n "$container" ]; then
-            cmd="docker stop $container"
-            if [ -n "{{args}}" ]; then
-                cmd="$cmd {{args}}"
-            fi
-            echo "Running: $cmd"
-            eval "$cmd"
-        fi
-    done
+    @just manage-containers proxy stop
 
 # Restart all services in proxy network with optional docker options
 restart-all *args:
+    @just manage-containers proxy restart
+
+manage-containers network="proxy" action="" *args="":
     #!/usr/bin/env bash
-    echo "Restarting all services in proxy network..."
-    # Get containers in proxy network and restart them directly
-    containers=$(docker network inspect proxy --format '{{ "{{" }}range .Containers{{ "}}" }}{{ "{{" }}.Name{{ "}}" }} {{ "{{" }}end{{ "}}" }}')
-    for container in $containers; do
-        if [ -n "$container" ]; then
-            cmd="docker restart $container"
-            if [ -n "{{args}}" ]; then
-                cmd="$cmd {{args}}"
-            fi
-            echo "Running: $cmd"
-            eval "$cmd"
-        fi
-    done
+    source scripts/log.sh
+
+    containers=$(docker ps -f "network=$network" --format '{{ "{{" }}.Names{{ "}}" }}' | tr '\n' ' ')
+
+    if [ -z "$containers" ]; then
+        log info "No containers found in $network network."
+        exit 0
+    fi
+
+    cmd="docker {{action}} $containers {{args}}";
+    containers=${containers// /, }; containers=${containers%, }
+    echo -e "\n═══════════════════════════════════════"
+    log info "Containers: ${B}$containers${R}"
+    log cmd "$cmd"
+    echo -e "═══════════════════════════════════════\n"
+
+    if eval "$cmd"; then
+        echo -e "\n${GREEN}✨ Success!${R}"
+    else
+        echo -e "\n${RED}💥 Failed!${R}"
+        exit 1
+    fi
 
 # === Building ===
 
 # Build and start specific services
 build-up *services:
-    just up {{services}} --build
+    @just up {{services}} --build
 
 # === Monitoring ===
 
@@ -69,7 +68,7 @@ status *services:
 
 # View logs for specific services
 logs *args:
-    just dc logs {{args}} -f
+    @just dc logs {{args}} -f
 
 # Show services in proxy network
 network:
@@ -86,14 +85,35 @@ network:
 exec-sail *args:
     @just exec -u sail {{args}}
 
+# Run a snippet of PHP code
+exec-php service *args:
+    @just exec-sail {{service}} php {{args}}
+
+# Run an Artisan command
+exec-artisan service *args:
+    @just exec-php {{service}} artisan {{args}}
+
+# Run a Composer command
+exec-composer service *args:
+    @just exec-sail {{service}} composer {{args}}
+
+# Run a Node command
+exec-node service *args:
+    @just exec-sail {{service}} node {{args}}
+
+# Run a npm command
+exec-npm service *args:
+    @just exec-sail {{service}} npm {{args}}
+
+exec-permission service:
+    @just exec {{service}} chown -R sail:sail ./ && su sail && chmod -R 777 bootstrap/cache storage
+
 # Execute shell in container
-shell *args:
+exec-shell *args:
     @just exec-sail {{args}} zsh 2>/dev/null \
-        || just exec-sail {{args}} fish 2>/dev/null \
         || just exec-sail {{args}} bash 2>/dev/null \
         || just exec-sail {{args}} sh 2>/dev/null \
         || just exec {{args}} zsh 2>/dev/null \
-        || just exec {{args}} fish 2>/dev/null \
         || just exec {{args}} bash \
         || just exec {{args}} sh
 
@@ -136,15 +156,8 @@ remove-host domain service="":
 #   just add-laravel api 8.2 fpm traefik api.example.com
 add-laravel service="laravel" php_version="8.3" mode="cli" server="caddy" domain="":
     #!/usr/bin/env bash
-    # If no domain provided, use service name + WILDCARD_DOMAIN
-    if [ -z "{{domain}}" ]; then
-        # Load WILDCARD_DOMAIN from .env file
-        WILDCARD_DOMAIN=$(grep "^WILDCARD_DOMAIN=" .env | cut -d'=' -f2)
-        # Replace * with service name
-        domain="${WILDCARD_DOMAIN/\*/${{service}}}"
-    else
-        domain="{{domain}}"
-    fi
+    domain="{{domain}}"
+    [ -z "$domain" ] && domain=$(grep '^WILDCARD_DOMAIN=' .env | cut -d'=' -f2 | sed 's/\*/{{service}}/')
     
     if [ "{{server}}" = "traefik" ]; then
         bash scripts/gen-laravel-traefik-service.sh {{service}} {{php_version}} {{mode}} "$domain"
@@ -158,8 +171,8 @@ add-laravel-traefik service="laravel" php_version="8.3" domain="":
 add-laravel-caddy service="laravel" php_version="8.3" mode="cli" domain="":
     just add-laravel {{service}} {{php_version}} {{mode}} caddy {{domain}}
 
-add-laravel-cli-caddy service="laravel" php_version="8.3" domain="":
-    just add-laravel-caddy {{service}} {{php_version}} cli caddy {{domain}}
+add-laravel-caddy-cli service="laravel" php_version="8.3" domain="":
+    just add-laravel-caddy {{service}} {{php_version}} cli {{domain}}
 
-add-laravel-fpm-caddy service="laravel" php_version="8.3" domain="":
-    just add-laravel-caddy {{service}} {{php_version}} fpm caddy {{domain}}
+add-laravel-caddy-fpm service="laravel" php_version="8.3" domain="":
+    just add-laravel-caddy {{service}} {{php_version}} fpm {{domain}}

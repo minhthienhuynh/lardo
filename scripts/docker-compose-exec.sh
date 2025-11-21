@@ -1,26 +1,15 @@
 #!/usr/bin/env bash
+
 # Docker Compose Exec Helper for Linux/macOS
+# Usage: ./scripts/docker-compose-exec.sh [OPTIONS] <SERVICE> <COMMAND> [ARGS...]
+# Examples:
+#   ./scripts/docker-compose-exec.sh laravel bash
+#   ./scripts/docker-compose-exec.sh -u sail laravel php artisan migrate
+#   ./scripts/docker-compose-exec.sh -it laravel php -v
 
-# Color codes
-R='\033[0m'
-B='\033[1m'
-RED='\033[31m'
-GREEN='\033[32m'
-YELLOW='\033[33m'
-BLUE='\033[34m'
-MAGENTA='\033[35m'
-CYAN='\033[36m'
+set -euo pipefail
 
-log() {
-    local type=$1
-    local msg=$2
-    case $type in
-        error)   echo -e "${RED}❌ ${msg}${R}" ;;
-        info)    echo -e "${CYAN}ℹ️  ${msg}${R}" ;;
-        warning) echo -e "${YELLOW}⚠️  ${msg}${R}" ;;
-        cmd)     echo -e "${MAGENTA}🚀 ${msg}${R}" ;;
-    esac
-}
+source scripts/log.sh
 
 show_usage() {
     echo -e "${B}${BLUE}🐳 Docker Compose Exec Helper${R}\n"
@@ -30,12 +19,12 @@ show_usage() {
     echo -e "  ${GREEN}$0 laravel bash${R}"
     echo -e "  ${GREEN}$0 -u sail laravel php artisan migrate${R}"
     echo -e "  ${GREEN}$0 -it laravel php -v${R}"
-    exit 1
 }
 
 # Check minimum arguments
 if [ $# -lt 2 ]; then
     show_usage
+    exit 1
 fi
 
 # Parse options
@@ -98,4 +87,3 @@ else
     echo -e "\n${RED}💥 Failed: ${exit_code}${R}"
     exit $exit_code
 fi
-

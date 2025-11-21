@@ -27,7 +27,7 @@
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
         IGNITION_LOCAL_SITES_PATH: '${PWD}'
-        SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm'
+        SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm -F'
         SUPERVISOR_PHP_USER: 'root'
     volumes:
         - '${APP_CODE_PATH_HOST}/{{SERVICE}}:/var/www/{{SERVICE}}'

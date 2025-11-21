@@ -1,48 +1,24 @@
 #!/usr/bin/env bash
 
 # Docker Compose Helper Script
-# Usage: ./docker-compose.sh <command> <SERVICE...> [OPTIONS]
+# Usage: ./scripts/docker-compose.sh <command> <SERVICE...> [OPTIONS]
 # Examples:
-#   ./docker-compose.sh up caddy laravel -d
-#   ./docker-compose.sh down laravel
-#   ./docker-compose.sh logs laravel --tail 100
+#   ./scripts/docker-compose.sh up caddy laravel -d
+#   ./scripts/docker-compose.sh down laravel
+#   ./scripts/docker-compose.sh logs laravel --tail 100
 
 set -euo pipefail
 
-# Colors and formatting
-declare -A c=(
-    [r]='\033[0m'
-    [b]='\033[1m'
-    [red]='\033[31m'
-    [green]='\033[32m'
-    [yellow]='\033[33m'
-    [blue]='\033[34m'
-    [magenta]='\033[35m'
-    [cyan]='\033[36m'
-)
+source scripts/log.sh
 
-# Logging function
-log() {
-    local type="$1"
-    local msg="$2"
-    
-    case "$type" in
-        error)   echo -e "${c[red]}❌ $msg${c[r]}" ;;
-        info)    echo -e "${c[cyan]}ℹ️  $msg${c[r]}" ;;
-        warning) echo -e "${c[yellow]}⚠️  $msg${c[r]}" ;;
-        cmd)     echo -e "${c[magenta]}🚀 $msg${c[r]}" ;;
-    esac
-}
-
-# Show usage
 show_usage() {
-    echo -e "${c[b]}${c[blue]}🐳 Docker Compose Helper${c[r]}\n"
+    echo -e "${B}${BLUE}🐳 Docker Compose Helper${R}\n"
     log "error" "Invalid syntax"
-    echo -e "${c[b]}Usage:${c[r]} ${c[cyan]}./docker-compose.sh <command> <SERVICE...> [OPTIONS]${c[r]}\n"
-    echo -e "${c[b]}Examples:${c[r]}"
-    echo -e "  ${c[green]}./docker-compose.sh up caddy laravel -d${c[r]}"
-    echo -e "  ${c[green]}./docker-compose.sh down laravel${c[r]}"
-    echo -e "  ${c[green]}./docker-compose.sh logs laravel --tail 100${c[r]}"
+    echo -e "${B}Usage:${R} ${CYAN}$0 <command> <SERVICE...> [OPTIONS]${R}\n"
+    echo -e "${B}Examples:${R}"
+    echo -e "  ${GREEN}$0 up caddy laravel -d${R}"
+    echo -e "  ${GREEN}$0 down laravel${R}"
+    echo -e "  ${GREEN}$0 logs laravel --tail 100${R}"
 }
 
 # Check arguments
@@ -106,19 +82,19 @@ case "$command" in
 esac
 
 # Display information
-echo -e "\n${c[b]}═══════════════════════════════════════${c[r]}"
+echo -e "\n═══════════════════════════════════════"
 if [ ${#options[@]} -gt 0 ]; then
-    log "info" "Options: ${c[b]}${options[*]}${c[r]}"
+    log "info" "Options: ${B}${options[*]}${R}"
 fi
-log "info" "Services: ${c[b]}${services[*]}${c[r]}"
+log "info" "Services: ${B}${services[*]}${R}"
 log "cmd" "${docker_cmd[*]}"
-echo -e "${c[b]}═══════════════════════════════════════${c[r]}\n"
+echo -e "═══════════════════════════════════════\n"
 
 # Execute the command
 if "${docker_cmd[@]}"; then
-    echo -e "\n${c[green]}✨ Success!${c[r]}"
+    echo -e "\n${GREEN}✨ Success!${R}"
 else
     exit_code=$?
-    echo -e "\n${c[red]}💥 Failed: $exit_code${c[r]}"
+    echo -e "\n${RED}💥 Failed: $exit_code${R}"
     exit $exit_code
 fi
