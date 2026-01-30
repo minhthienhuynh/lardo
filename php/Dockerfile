@@ -12,12 +12,14 @@ FROM php:${PHP_TAG}-alpine
 
 ARG WWWGROUP
 ARG WORKDIR=/var/www/html
+ARG INSTALL_BCMATH=false
 ARG INSTALL_GD=false
+ARG INSTALL_GRPC=false
 ARG INSTALL_PCNTL=false
 ARG INSTALL_PDO_MYSQL=false
 ARG INSTALL_REDIS=false
-ARG INSTALL_SWOOLE=false
 ARG INSTALL_SOCKETS=false
+ARG INSTALL_SWOOLE=false
 ARG INSTALL_XDEBUG=false
 ARG INSTALL_ZIP=false
 
@@ -35,17 +37,16 @@ COPY --from=node /usr/local/lib /usr/local/lib
 COPY --from=node /usr/local/include /usr/local/include
 COPY --from=node /usr/local/bin /usr/local/bin/
 
-RUN set -eux; \
-    extensions=""; \
-    [ "$INSTALL_GD" = "true" ] && extensions="$extensions gd"; \
-    [ "$INSTALL_PCNTL" = "true" ] && extensions="$extensions pcntl"; \
-    [ "$INSTALL_PDO_MYSQL" = "true" ] && extensions="$extensions pdo_mysql"; \
-    [ "$INSTALL_REDIS" = "true" ] && extensions="$extensions redis"; \
-    [ "$INSTALL_SOCKETS" = "true" ] && extensions="$extensions sockets"; \
-    [ "$INSTALL_SWOOLE" = "true" ] && extensions="$extensions swoole"; \
-    [ "$INSTALL_XDEBUG" = "true" ] && extensions="$extensions xdebug"; \
-    [ "$INSTALL_ZIP" = "true" ] && extensions="$extensions zip"; \
-    [ -n "$extensions" ] && install-php-extensions $extensions || true
+RUN [ "$INSTALL_BCMATH" = "true" ] && install-php-extensions bcmath || true
+RUN [ "$INSTALL_GD" = "true" ] && install-php-extensions gd || true
+RUN [ "$INSTALL_GRPC" = "true" ] && install-php-extensions grpc || true
+RUN [ "$INSTALL_PCNTL" = "true" ] && install-php-extensions pcntl || true
+RUN [ "$INSTALL_PDO_MYSQL" = "true" ] && install-php-extensions pdo_mysql || true
+RUN [ "$INSTALL_REDIS" = "true" ] && install-php-extensions redis || true
+RUN [ "$INSTALL_SOCKETS" = "true" ] && install-php-extensions sockets || true
+RUN [ "$INSTALL_SWOOLE" = "true" ] && install-php-extensions swoole || true
+RUN [ "$INSTALL_XDEBUG" = "true" ] && install-php-extensions xdebug || true
+RUN [ "$INSTALL_ZIP" = "true" ] && install-php-extensions zip || true
 
 RUN apk add --no-cache \
     zsh \

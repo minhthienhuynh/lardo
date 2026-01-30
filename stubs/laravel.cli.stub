@@ -8,7 +8,9 @@
             PHP_TAG: '{{PHP_VERSION}}-cli'
             NODE_VERSION: 22
             COMPOSER_VERSION: 2
+            INSTALL_BCMATH: false
             INSTALL_GD: false
+            INSTALL_GRPC: false
             INSTALL_PCNTL: false
             INSTALL_PDO_MYSQL: false
             INSTALL_REDIS: false
@@ -16,7 +18,7 @@
             INSTALL_SWOOLE: false
             INSTALL_XDEBUG: false
             INSTALL_ZIP: false
-    image: php-{{PHP_VERSION}}-cli/app
+    image: {{SERVICE}}:php-{{PHP_VERSION}}-cli
     extra_hosts:
         - 'host.docker.internal:host-gateway'
     expose:
