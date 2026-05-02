@@ -6,49 +6,11 @@ PHP_VERSION="$2"
 MODE="$3"
 DOMAIN="${4:-}"
 
-src="stubs/laravel.$MODE.stub"
-wrapper="stubs/compose.stub"
-dst="compose.$SERVICE.yml"
+dir="$(dirname "$0")"
+DOMAIN=$(bash "$dir/_gen-compose.sh" "$SERVICE" "$PHP_VERSION" "$MODE" "$DOMAIN")
+bash "$dir/gen-caddy-site.sh" "$SERVICE" "$DOMAIN" "$MODE"
+bash "$dir/add-to-hosts.sh" "$DOMAIN" "$SERVICE"
 
-if [ ! -f "$src" ] || [ ! -f "$wrapper" ]; then
-  echo "Stub not found" >&2
-  exit 1
-fi
-
-if [ -f "$dst" ]; then
-  echo "Error: $dst already exists" >&2
-  exit 1
-fi
-
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
-
-sed -e "s/{{SERVICE}}/$SERVICE/g" \
-    -e "s/{{PHP_VERSION}}/$PHP_VERSION/g" "$src" > "$tmp"
-
-awk -v indent="    " -v file="$tmp" -v token="{{SERVICE}}" '
-  {
-    if (index($0, token)) {
-      while ((getline line < file) > 0) print indent line;
-      close(file);
-    } else {
-      print;
-    }
-  }
-' "$wrapper" | sed '/^[[:space:]]*#/d' > "$dst"
-
-if [ -z "$DOMAIN" ]; then
-  # Auto-generate domain as service.test
-  DOMAIN="$SERVICE.test"
-fi
-
-mkdir -p "caddy/sites"
-sed -e "s/{{SERVICE}}/$SERVICE/g" \
-    -e "s/{{DOMAIN}}/$DOMAIN/g" "stubs/caddy_$MODE.conf.stub" > "caddy/sites/$SERVICE.conf"
-
-# Add domain to hosts file using separate script
-bash "$(dirname "$0")/add-to-hosts.sh" "$DOMAIN" "$SERVICE"
-
-echo "Created $dst"
+echo "Created compose.$SERVICE.yml"
 echo "Config: caddy/sites/$SERVICE.conf"
 echo "Start: just up caddy $SERVICE"

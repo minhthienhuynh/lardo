@@ -110,10 +110,8 @@ exec-permission service:
 
 # Execute shell in container
 exec-shell *args:
-    @just exec-sail {{args}} zsh 2>/dev/null \
-        || just exec-sail {{args}} bash 2>/dev/null \
+    @just exec-sail {{args}} bash 2>/dev/null \
         || just exec-sail {{args}} sh 2>/dev/null \
-        || just exec {{args}} zsh 2>/dev/null \
         || just exec {{args}} bash \
         || just exec {{args}} sh
 

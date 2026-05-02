@@ -49,7 +49,6 @@ RUN [ "$INSTALL_XDEBUG" = "true" ] && install-php-extensions xdebug || true
 RUN [ "$INSTALL_ZIP" = "true" ] && install-php-extensions zip || true
 
 RUN apk add --no-cache \
-    zsh \
     curl \
     git \
     shadow \
@@ -59,11 +58,6 @@ RUN apk add --no-cache \
 RUN addgroup -S -g ${WWWGROUP} sail
 RUN adduser -D -S -s /bin/sh -G sail -u 1337 sail
 RUN git config --global --add safe.directory ${WORKDIR}
-
-# Install oh-my-zsh and zsh-autosuggestions for sail user
-RUN su-exec sail sh -c "$(curl -fsSL https://raw.github.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
-RUN su-exec sail git clone https://github.com/zsh-users/zsh-autosuggestions /home/sail/.oh-my-zsh/custom/plugins/zsh-autosuggestions
-RUN su-exec sail sed -i 's/plugins=(git)/plugins=(git zsh-autosuggestions)/' /home/sail/.zshrc
 
 COPY start-container /usr/local/bin/start-container
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
