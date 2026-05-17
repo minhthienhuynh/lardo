@@ -8,16 +8,7 @@
             PHP_TAG: '{{PHP_VERSION}}-fpm'
             NODE_VERSION: 22
             COMPOSER_VERSION: 2
-            INSTALL_BCMATH: false
-            INSTALL_GD: false
-            INSTALL_GRPC: false
-            INSTALL_PCNTL: false
-            INSTALL_PDO_MYSQL: false
-            INSTALL_REDIS: false
-            INSTALL_SOCKETS: false
-            INSTALL_SWOOLE: false
-            INSTALL_XDEBUG: false
-            INSTALL_ZIP: false
+            PHP_EXTENSIONS: '${PHP_EXTENSIONS}'
     image: {{SERVICE}}:php-{{PHP_VERSION}}-fpm
     extra_hosts:
         - 'host.docker.internal:host-gateway'
