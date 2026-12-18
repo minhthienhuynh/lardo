@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-source scripts/log.sh
+source scripts/lib/log.sh
 
 show_usage() {
     echo -e "${B}${BLUE}🐳 Docker Compose Exec Helper${R}\n"

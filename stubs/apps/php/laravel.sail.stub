@@ -1,6 +1,6 @@
 {{SERVICE}}:
     build:
-        context: ./sail/8.x
+        context: ./runtimes/sail/8.x
         dockerfile: Dockerfile
         args:
             WWWGROUP: '${WWWGROUP}'

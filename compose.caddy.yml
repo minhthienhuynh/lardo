@@ -9,7 +9,7 @@ services:
       - "${HTTPS_PORT:-443}:443"
       - "${HTTPS_PORT:-443}:443/udp"
     volumes:
-      - $PWD/caddy:/etc/caddy
+      - $PWD/proxy/caddy:/etc/caddy
       - $PWD/../www:/var/www
       - caddy_data:/data
       - caddy_config:/config

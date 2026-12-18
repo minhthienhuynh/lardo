@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Script to remove domain from hosts file
-# Usage: ./remove-from-hosts.sh <domain> [service_name]
+# Usage: ./remove.sh <domain> [service_name]
 
 DOMAIN="$1"
 SERVICE="${2:-$DOMAIN}"

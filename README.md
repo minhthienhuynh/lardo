@@ -73,13 +73,10 @@ Before you begin, ensure you have the following installed:
 
 ```
 docker-env/             # Docker environment
-├── caddy/              # Caddy web server configurations
-├── nginx/              # Nginx configurations  
-├── php/                # PHP configurations and Dockerfiles
-├── sail/               # Laravel Sail integration
-├── scripts/            # Automation scripts
-├── stubs/              # Service templates
-├── traefik/            # Traefik reverse proxy configurations
+├── proxy/              # Reverse proxy configs (caddy/, nginx/, traefik/)
+├── runtimes/           # Runtime images (php/, sail/)
+├── scripts/            # Automation scripts (generate/, hosts/, lib/)
+├── stubs/              # Templates (apps/php/, services/, proxy/)
 ├── .env                # Environment variables
 ├── justfile            # Task runner commands
 └── compose.*.yml       # Docker Compose service definitions
@@ -304,10 +301,10 @@ labels:
 
 #### Dynamic Configuration
 
-Create dynamic routing rules in `traefik/dynamic/`:
+Create dynamic routing rules in `proxy/traefik/dynamic/`:
 
 ```yaml
-# traefik/dynamic/myapp.yml
+# proxy/traefik/dynamic/myapp.yml
 http:
   routers:
     myapp:
@@ -325,7 +322,7 @@ http:
 Caddy provides automatic HTTPS and simpler configuration:
 
 ```caddyfile
-# caddy/sites/myapp.conf
+# proxy/caddy/sites/myapp.conf
 myapp.test {
     reverse_proxy myapp:80
 }

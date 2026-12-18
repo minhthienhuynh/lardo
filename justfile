@@ -20,7 +20,7 @@ restart-all *args:
 
 manage-containers network="proxy" action="" *args="":
     #!/usr/bin/env bash
-    source scripts/log.sh
+    source scripts/lib/log.sh
 
     containers=$(docker ps -f "network=$network" --format '{{ "{{" }}.Names{{ "}}" }}' | tr '\n' ' ')
 
@@ -137,11 +137,11 @@ reset *services:
 
 # Add domain to hosts file
 add-host domain service="":
-    bash scripts/add-to-hosts.sh {{domain}} {{service}}
+    bash scripts/hosts/add.sh {{domain}} {{service}}
 
 # Remove domain from hosts file
 remove-host domain service="":
-    bash scripts/remove-from-hosts.sh {{domain}} {{service}}
+    bash scripts/hosts/remove.sh {{domain}} {{service}}
 
 # === Generators ===
 
@@ -158,9 +158,9 @@ add-laravel service="laravel" php_version="8.3" mode="cli" server="caddy" domain
     [ -z "$domain" ] && domain=$(grep '^WILDCARD_DOMAIN=' .env | cut -d'=' -f2 | sed 's/\*/{{service}}/')
     
     if [ "{{server}}" = "traefik" ]; then
-        bash scripts/gen-laravel-traefik-service.sh {{service}} {{php_version}} {{mode}} "$domain"
+        bash scripts/generate/laravel-traefik-service.sh {{service}} {{php_version}} {{mode}} "$domain"
     else
-        bash scripts/gen-laravel-caddy-service.sh {{service}} {{php_version}} {{mode}} "$domain"
+        bash scripts/generate/laravel-caddy-service.sh {{service}} {{php_version}} {{mode}} "$domain"
     fi
 
 add-laravel-traefik service="laravel" php_version="8.3" domain="":

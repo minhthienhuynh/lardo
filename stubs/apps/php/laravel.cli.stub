@@ -1,28 +1,28 @@
 {{SERVICE}}:
     build:
-        context: ./php
+        context: ./runtimes/php
         dockerfile: Dockerfile
         args:
             WWWGROUP: '${WWWGROUP}'
-            WORKDIR: '/var/www/{{SERVICE}}'
-            PHP_TAG: '{{PHP_VERSION}}-fpm'
+            WORKDIR: '/var/www/html'
+            PHP_TAG: '{{PHP_VERSION}}-cli'
             NODE_VERSION: 22
             COMPOSER_VERSION: 2
             PHP_EXTENSIONS: '${PHP_EXTENSIONS}'
-    image: {{SERVICE}}:php-{{PHP_VERSION}}-fpm
+    image: {{SERVICE}}:php-{{PHP_VERSION}}-cli
     extra_hosts:
         - 'host.docker.internal:host-gateway'
     expose:
-        - '9000'
+        - '8000'
     environment:
         WWWUSER: '${WWWUSER}'
         LARAVEL_SAIL: 1
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
         IGNITION_LOCAL_SITES_PATH: '${PWD}'
-        SUPERVISOR_PHP_COMMAND: '/usr/local/sbin/php-fpm -F'
-        SUPERVISOR_PHP_USER: 'root'
+        SUPERVISOR_PHP_COMMAND: '/usr/local/bin/php -d variables_order=EGPCS /var/www/html/artisan serve --host=0.0.0.0'
+        SUPERVISOR_PHP_USER: 'sail'
     volumes:
-        - '${APP_CODE_PATH_HOST}/{{SERVICE}}:/var/www/{{SERVICE}}'
+        - '${APP_CODE_PATH_HOST}/{{SERVICE}}:/var/www/html'
     networks:
         - sail

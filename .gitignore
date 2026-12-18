@@ -3,7 +3,7 @@
 /.idea
 /.vscode
 /logs
-/caddy/sites/*.conf
-/nginx/sites/*.conf
-/traefik/dynamic/*.yml
+/proxy/caddy/sites/*.conf
+/proxy/nginx/sites/*.conf
+/proxy/traefik/dynamic/*.yml
 compose.*.yml

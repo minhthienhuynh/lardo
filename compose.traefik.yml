@@ -17,8 +17,8 @@ services:
 
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # - $PWD/traefik/certs:/certs:ro
-      - $PWD/traefik/dynamic:/dynamic:ro
+      # - $PWD/proxy/traefik/certs:/certs:ro
+      - $PWD/proxy/traefik/dynamic:/dynamic:ro
 
     command:
       # EntryPoints

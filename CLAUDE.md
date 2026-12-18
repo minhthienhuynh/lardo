@@ -51,15 +51,15 @@ There is no monolithic `docker-compose.yml`. Services are defined in separate `c
 
 New Laravel services are generated from templates via a pipeline of scripts:
 
-1. `scripts/_gen-compose.sh` — core generator: reads `stubs/laravel.<mode>.stub` (cli or fpm), wraps it with `stubs/compose.stub`, substitutes `{{SERVICE}}` and `{{PHP_VERSION}}`, outputs `compose.<name>.yml`
-2. `scripts/gen-caddy-site.sh` — generates `caddy/sites/<name>.conf` from `stubs/caddy_<mode>.conf.stub`
-3. `scripts/gen-traefik-config.sh` — generates `traefik/dynamic/<name>.yml` from `stubs/traefik.conf.stub`
+1. `scripts/generate/compose-from-stub.sh` — core generator: reads `stubs/apps/php/laravel.<mode>.stub` (cli or fpm), wraps it with `stubs/compose.stub`, substitutes `{{SERVICE}}` and `{{PHP_VERSION}}`, outputs `compose.<name>.yml`
+2. `scripts/generate/caddy-site.sh` — generates `proxy/caddy/sites/<name>.conf` from `stubs/proxy/caddy/<mode>.conf.stub`
+3. `scripts/generate/traefik-config.sh` — generates `proxy/traefik/dynamic/<name>.yml` from `stubs/proxy/traefik/reverse-proxy.yml.stub`
 
-The entry-point scripts `gen-laravel-caddy-service.sh` and `gen-laravel-traefik-service.sh` call the compose generator first, then the proxy config generator, then `add-to-hosts.sh`.
+The entry-point scripts `scripts/generate/laravel-caddy-service.sh` and `scripts/generate/laravel-traefik-service.sh` call the compose generator first, then the proxy config generator, then `scripts/hosts/add.sh`.
 
-**When adding a new PHP extension build arg**, update both `stubs/laravel.cli.stub` and `stubs/laravel.fpm.stub` (they share the same arg set but differ in PHP tag, WORKDIR, and supervisor command).
+**When adding a new PHP extension build arg**, update both `stubs/apps/php/laravel.cli.stub` and `stubs/apps/php/laravel.fpm.stub` (they share the same arg set but differ in PHP tag, WORKDIR, and supervisor command).
 
-### PHP Dockerfile (`php/Dockerfile`)
+### PHP Dockerfile (`runtimes/php/Dockerfile`)
 
 Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INSTALL_BCMATH`, `INSTALL_GRPC`, etc.) using `mlocati/php-extension-installer`. Composer and Node are copied from their respective official images. The entrypoint is `start-container`, which runs supervisord (defaults to `artisan serve` on port 8000 for CLI mode, or `php-fpm -F` for FPM mode) or executes a passed command directly.
 
@@ -68,9 +68,9 @@ Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INST
 
 ### Reverse proxy — two modes, never both active
 
-**Traefik** (`compose.traefik.yml`): Docker socket mounted for auto-discovery via labels. Dynamic file config in `traefik/dynamic/` via `--providers.file.directory=/dynamic`. Dashboard at `traefik.test:8080` with basic auth.
+**Traefik** (`compose.traefik.yml`): Docker socket mounted for auto-discovery via labels. Dynamic file config in `proxy/traefik/dynamic/` via `--providers.file.directory=/dynamic`. Dashboard at `traefik.test:8080` with basic auth.
 
-**Caddy** (`compose.caddy.yml`): `caddy/Caddyfile` imports `caddy/sites/*.conf`. Simpler — no Docker socket needed. Mounts `$PWD/../www` to serve app code.
+**Caddy** (`compose.caddy.yml`): `proxy/caddy/Caddyfile` imports `proxy/caddy/sites/*.conf`. Simpler — no Docker socket needed. Mounts `$PWD/../www` to serve app code.
 
 ### Container user model
 
@@ -78,7 +78,7 @@ The `sail` user (uid 1337) runs PHP inside containers. `exec-sail` passes `-u sa
 
 ### Generated files are gitignored
 
-`compose.*.yml`, `caddy/sites/*.conf`, `nginx/sites/*.conf`, and `traefik/dynamic/*.yml` are all in `.gitignore`. These are generated locally per developer.
+`compose.*.yml`, `proxy/caddy/sites/*.conf`, `proxy/nginx/sites/*.conf`, and `proxy/traefik/dynamic/*.yml` are all in `.gitignore`. These are generated locally per developer.
 
 ## Environment
 
@@ -96,11 +96,15 @@ Copy `.env.example` to `.env`. Key variables:
 | `justfile` | Task runner — imports `justfile.dist`, defines app-level recipes |
 | `justfile.dist` | Base task runner — docker compose wrapper recipes |
 | `scripts/docker-compose.sh` | Dynamic compose command assembler |
-| `scripts/_gen-compose.sh` | Service generator (stubs → `compose.<name>.yml`) |
-| `scripts/gen-laravel-caddy-service.sh` | Full pipeline: compose → caddy site → hosts |
-| `scripts/gen-laravel-traefik-service.sh` | Full pipeline: compose → traefik config → hosts |
-| `stubs/` | Templates for all service types (laravel, mysql, redis, etc.) |
-| `php/Dockerfile` | Single multi-stage PHP build with opt-in extensions |
-| `php/start-container` | Container entrypoint script |
+| `scripts/generate/compose-from-stub.sh` | Service generator (stubs → `compose.<name>.yml`) |
+| `scripts/generate/laravel-caddy-service.sh` | Full pipeline: compose → caddy site → hosts |
+| `scripts/generate/laravel-traefik-service.sh` | Full pipeline: compose → traefik config → hosts |
+| `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` | Hosts file management |
+| `scripts/lib/log.sh` | Shared logging helpers |
+| `stubs/` | Templates: `apps/php/`, `services/`, `proxy/` |
+| `runtimes/php/Dockerfile` | Single multi-stage PHP build with opt-in extensions |
+| `runtimes/php/start-container` | Container entrypoint script |
+| `runtimes/sail/` | Sail 7.4 and 8.x runtime images |
+| `proxy/` | Caddy, Nginx, and Traefik proxy configurations |
 | `compose.traefik.yml` | Traefik reverse proxy service definition |
 | `compose.caddy.yml` | Caddy reverse proxy service definition |

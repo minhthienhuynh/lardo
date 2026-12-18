@@ -6,7 +6,7 @@ PHP_VERSION="$2"
 MODE="$3"
 DOMAIN="${4:-}"
 
-src="stubs/laravel.$MODE.stub"
+src="stubs/apps/php/laravel.$MODE.stub"
 wrapper="stubs/compose.stub"
 dst="compose.$SERVICE.yml"
 

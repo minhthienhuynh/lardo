@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Script to add domain to hosts file
-# Usage: ./add-to-hosts.sh <domain> [service_name]
+# Usage: ./add.sh <domain> [service_name]
 
 DOMAIN="$1"
 SERVICE="${2:-$DOMAIN}"
