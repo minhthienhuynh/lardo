@@ -22,12 +22,9 @@ help:
       just --list                       List all recipes
 
     Lardo
-      add-laravel <service> <php-version> <mode> <server> [domain]
-      add-laravel-caddy <service> <php-version> [cli|fpm] [domain]
-      add-laravel-caddy-cli <service> <php-version> [domain]
-      add-laravel-caddy-fpm <service> <php-version> [domain]
-      add-laravel-traefik <service> <php-version> [domain]
-      add-host <domain> [service]       remove-host <domain> [service]
+      install <service> [--runtime=php] [--php=<ver>] [--mode=cli|fpm]
+                        [--server=caddy|traefik|nginx] [--tls] [--domain=<domain>]
+      add <service...>                  Generate compose.<service>.yml from stubs/services
 
     Docker Compose — just <command> [args...]
       up  logs  down  stop  start  restart  pull  build
@@ -62,8 +59,12 @@ help:
       just docker-compose is Lardo's raw host-side wrapper
 
     Examples
-      just add-laravel-caddy my-app 8.3 cli my-app.test
-      just up -d my-app mysql
+      just install my-app
+      just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
+      just install my-app --server=traefik --mode=cli --tls
+      just install my-app --mode=fpm --server=nginx
+      just add mysql redis
+      just up my-app mysql
       just logs --tail 100 my-app
       just exec -u sail my-app php artisan migrate
       just artisan my-app migrate
@@ -74,40 +75,10 @@ help:
     More: just --list
     EOF
 
-# Add domain to hosts file
-add-host domain service="":
-    bash scripts/hosts/add.sh {{domain}} {{service}}
+# Generate compose.<service>.yml from stubs/services/<service>.stub
+add *services:
+    @bash scripts/generate/service-compose.sh "$@"
 
-# Remove domain from hosts file
-remove-host domain service="":
-    bash scripts/hosts/remove.sh {{domain}} {{service}}
-
-# Generate Laravel service with different configurations
-# Usage: just add-laravel <service> <php_version> <mode> <server> [domain]
-# Modes: cli (Artisan CLI), fpm (PHP-FPM with web server)
-# Servers: caddy, traefik
-# Examples:
-#   just add-laravel blog 8.3 cli caddy blog.test
-#   just add-laravel api 8.2 fpm traefik api.example.com
-add-laravel service="laravel" php_version="8.3" mode="cli" server="caddy" domain="":
-    #!/usr/bin/env bash
-    domain="{{domain}}"
-    [ -z "$domain" ] && domain=$(grep '^WILDCARD_DOMAIN=' .env | cut -d'=' -f2 | sed 's/\*/{{service}}/')
-
-    if [ "{{server}}" = "traefik" ]; then
-        bash scripts/generate/laravel-traefik-service.sh {{service}} {{php_version}} {{mode}} "$domain"
-    else
-        bash scripts/generate/laravel-caddy-service.sh {{service}} {{php_version}} {{mode}} "$domain"
-    fi
-
-add-laravel-traefik service="laravel" php_version="8.3" domain="":
-    just add-laravel {{service}} {{php_version}} cli traefik {{domain}}
-
-add-laravel-caddy service="laravel" php_version="8.3" mode="cli" domain="":
-    just add-laravel {{service}} {{php_version}} {{mode}} caddy {{domain}}
-
-add-laravel-caddy-cli service="laravel" php_version="8.3" domain="":
-    just add-laravel-caddy {{service}} {{php_version}} cli {{domain}}
-
-add-laravel-caddy-fpm service="laravel" php_version="8.3" domain="":
-    just add-laravel-caddy {{service}} {{php_version}} fpm {{domain}}
+# Set up an existing Laravel repo in Lardo (flags or interactive prompts)
+install *args:
+    @bash scripts/install.sh "$@"

@@ -2,7 +2,7 @@
     root * /var/www/{{SERVICE}}/public
     encode gzip
 
-    php_fastcgi {{SERVICE}}:9000 {
+    php_fastcgi {{SERVICE}}:{{PORT}} {
         index index.php
     }
 
