@@ -13,4 +13,4 @@ bash "$dir/../hosts/add.sh" "$DOMAIN" "$SERVICE"
 
 echo "Created compose.$SERVICE.yml"
 echo "Config: proxy/caddy/sites/$SERVICE.conf"
-echo "Start: just up caddy $SERVICE"
+echo "Start: just up -d caddy $SERVICE"

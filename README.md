@@ -53,19 +53,21 @@ Before you begin, ensure you have the following installed:
 
 3. **Create and start Laravel service with Caddy:**
    ```bash
-   just add-laravel-caddy blog 8.3 cli blog.test
-   just up caddy blog
+   just add-laravel-caddy my-app 8.3 cli my-app.test
+   just up -d caddy my-app
    ```
 
    **Or with Traefik:**
    ```bash
-   just add-laravel-traefik blog 8.3 blog.test
-   just up traefik blog
+   just add-laravel-traefik my-app 8.3 my-app.test
+   just up -d traefik my-app
    ```
 
+   > `just up` runs in the foreground like `sail up`/`docker compose up`; pass `-d` to detach.
+
 4. **Access your application:**
-   - Add to hosts file: `127.0.0.1 blog.test`
-   - Open: http://blog.test
+   - Add to hosts file: `127.0.0.1 my-app.test`
+   - Open: http://my-app.test
 
 ## Getting Started
 
@@ -149,9 +151,10 @@ This environment provides a comprehensive set of services through Docker Compose
 
 ### Service Management
 
-Start services:
+Start services (foreground; add `-d` to detach):
 ```bash
 just up [SERVICE...]
+just up -d caddy blog
 ```
 
 Stop services:
@@ -161,13 +164,20 @@ just down [SERVICE...]
 
 View service status:
 ```bash
-just status
+just ps [SERVICE...]
 ```
 
-View logs:
+View logs (native `docker compose logs`; add `-f` to follow):
 ```bash
-just logs [SERVICE]
+just logs [OPTIONS] [SERVICE...]
 ```
+
+Pull service images:
+```bash
+just pull [SERVICE...]
+```
+
+See the [Commands](#commands) section for the full Docker Compose and Laravel Sail command surfaces.
 
 ## Laravel Applications
 
@@ -175,54 +185,56 @@ just logs [SERVICE]
 
 #### Method 1: Using Caddy (Recommended)
 
-Create a new Laravel application with Caddy web server:
+Create a Laravel service with Caddy web server:
 
 ```bash
 # CLI mode (Artisan serve)
-just add-laravel-cli-caddy myapp 8.3 myapp.test
+just add-laravel-caddy-cli my-app 8.3 my-app.test
 
 # FPM mode (PHP-FPM + Caddy)
-just add-laravel-fpm-caddy myapp 8.3 myapp.test
+just add-laravel-caddy-fpm my-app 8.3 my-app.test
 ```
 
 #### Method 2: Using Traefik
 
-Create a Laravel application with Traefik labels:
+Create a Laravel service with Traefik labels:
 
 ```bash
-just add-laravel-traefik myapp 8.3 myapp.test
+just add-laravel-traefik my-app 8.3 my-app.test
 ```
 
 #### Method 3: Manual Configuration
 
 1. **Generate service file:**
    ```bash
-   just add-laravel myapp 8.3 cli caddy myapp.test
+   just add-laravel my-app 8.3 cli caddy my-app.test
    ```
 
-2. **Customize the generated `compose.myapp.yml`:**
+2. **Customize the generated `compose.my-app.yml`:**
    ```yaml
    services:
-     myapp:
+     my-app:
        build:
-         context: ./php
-         dockerfile: Dockerfile-8.3
+         context: ./runtimes/php
+         dockerfile: Dockerfile
+         args:
+           PHP_TAG: '8.3-cli'
        volumes:
-         - ./www/myapp:/var/www/html
+         - ./www/my-app:/var/www/html
        networks:
-         - proxy
+         - sail
        labels:
          - "traefik.enable=true"
-         - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
+         - "traefik.http.routers.my-app.rule=Host(`my-app.test`)"
    ```
 
 ### Application Structure
 
-When you create a Laravel application, the following structure is created:
+Your existing Laravel application should look like this:
 
 ```
 www/
-└── myapp/                  # Your Laravel application
+└── my-app/                 # Your Laravel application
     ├── app/
     ├── bootstrap/
     ├── config/
@@ -244,36 +256,37 @@ www/
 #### Accessing Application Shell
 
 ```bash
-# Access application container
-just shell myapp
-
-# Run as sail user
-just exec-sail myapp bash
+# Access application container (Sail-style; bash when available, else sh)
+just shell my-app
+just bash my-app
 
 # Execute Artisan commands
-just exec-sail myapp php artisan migrate
-just exec-sail myapp php artisan make:controller UserController
+just artisan my-app migrate
+just artisan my-app make:controller UserController
+
+# Raw Docker Compose exec with native options
+just exec -e "APP_ENV=testing" my-app php artisan test
 ```
 
 #### Common Laravel Commands
 
 ```bash
 # Install dependencies
-just exec-sail myapp composer install
+just composer my-app install
 
 # Run migrations
-just exec-sail myapp php artisan migrate
+just artisan my-app migrate
 
 # Generate application key
-just exec-sail myapp php artisan key:generate
+just artisan my-app key:generate
 
 # Clear caches
-just exec-sail myapp php artisan cache:clear
-just exec-sail myapp php artisan config:clear
-just exec-sail myapp php artisan view:clear
+just artisan my-app cache:clear
+just artisan my-app config:clear
+just artisan my-app view:clear
 
 # Run tests
-just exec-sail myapp php artisan test
+just artisan my-app test
 ```
 
 ## Reverse Proxy
@@ -294,9 +307,9 @@ Add these labels to your services for automatic discovery:
 ```yaml
 labels:
   - "traefik.enable=true"
-  - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
-  - "traefik.http.routers.myapp.entrypoints=web"
-  - "traefik.http.services.myapp.loadbalancer.server.port=80"
+  - "traefik.http.routers.my-app.rule=Host(`my-app.test`)"
+  - "traefik.http.routers.my-app.entrypoints=web"
+  - "traefik.http.services.my-app.loadbalancer.server.port=8000"
 ```
 
 #### Dynamic Configuration
@@ -304,17 +317,17 @@ labels:
 Create dynamic routing rules in `proxy/traefik/dynamic/`:
 
 ```yaml
-# proxy/traefik/dynamic/myapp.yml
+# proxy/traefik/dynamic/my-app.yml
 http:
   routers:
-    myapp:
-      rule: "Host(`myapp.test`)"
-      service: "myapp"
+    my-app:
+      rule: "Host(`my-app.test`)"
+      service: "my-app"
   services:
-    myapp:
+    my-app:
       loadBalancer:
         servers:
-          - url: "http://myapp:80"
+          - url: "http://my-app:8000"
 ```
 
 ### Caddy Configuration
@@ -322,9 +335,9 @@ http:
 Caddy provides automatic HTTPS and simpler configuration:
 
 ```caddyfile
-# proxy/caddy/sites/myapp.conf
-myapp.test {
-    reverse_proxy myapp:80
+# proxy/caddy/sites/my-app.conf
+my-app.test {
+    reverse_proxy my-app:8000
 }
 ```
 
@@ -334,13 +347,82 @@ myapp.test {
 
 | Command | Description |
 |---------|-------------|
-| `just up <services>` | Start services |
-| `just down <services>` | Stop services |
-| `just restart <services>` | Restart services |
-| `just status [services]` | Show service status |
-| `just logs <services>` | View service logs |
-| `just build <services>` | Build service images |
-| `just build-up <services>` | Build and start services |
+| `just up [OPTIONS] [services...]` | Start services in foreground (`sail up`/`docker compose up`; pass `-d` to detach) |
+| `just down [OPTIONS] [services...]` | Stop and remove services |
+| `just stop [services...]` | Stop services |
+| `just start [services...]` | Start existing services |
+| `just restart [services...]` | Restart services |
+| `just logs [OPTIONS] [services...]` | View logs (`docker compose logs`; pass `-f` to follow) |
+| `just build [OPTIONS] [services...]` | Build service images |
+| `just pull [services...]` | Pull service images |
+| `just ps [services...]` | List containers |
+| `just ls` | List running Compose projects (`docker compose ls`) |
+| `just exec [OPTIONS] <service> <command...>` | Execute a command in a running container |
+| `just docker-compose <command> ...` | Raw Docker Compose wrapper escape hatch |
+
+`justfile.compose.dist` exposes one recipe per documented Docker Compose subcommand: `alpha`, `attach`, `bridge`, `build`, `commit`, `config`, `cp`, `create`, `down`, `events`, `exec`, `export`, `images`, `kill`, `logs`, `ls`, `pause`, `port`, `ps`, `publish`, `pull`, `push`, `restart`, `rm`, `scale`, `start`, `stats`, `stop`, `top`, `unpause`, `up`, `version`, `volumes`, `wait`, `watch`. Each forwards `"$@"` unchanged to `just docker-compose <command>`, so native Docker Compose flags and service names work directly. `run` is intentionally reserved for Laravel Sail semantics (`just run <service> <command...>`); use `just docker-compose run ...` for native `docker compose run`.
+
+`justfile.sail.dist` adds the Laravel Sail command/alias surface: `artisan` (`art`, `a`), `php`, `composer`, `cpx`, `bin`, `run`, `debug`, `test`, `phpunit`, `pest`, `pint`, `dusk`, `dusk-fails`, `tinker`, `node`, `npm`, `npx`, `pnpm`, `pnpx`, `yarn`, `bun`, `bunx`, `mysql`, `mariadb`, `psql`, `mongodb`, `redis`, `valkey`, `shell` (`bash`), `root-shell` (`root-bash`), `share`, and `open`.
+
+### Docker Compose Wrapper
+
+`just docker-compose <command> ...` is the raw escape hatch that calls `scripts/docker-compose.sh` with any Docker Compose command or option. `justfile.compose.dist` maps every documented Docker Compose subcommand (except `run`, which is shadowed by Sail) to `just docker-compose <command> "$@"`, so `just <command> ...` mirrors the official CLI; `just exec` is the Compose exec command.
+
+The wrapper loads every `compose.*.yml` file in the project root and forwards all arguments unchanged to `docker compose`; service names are native Docker Compose service names. Every Docker Compose command and option is supported natively (no wrapper allowlist). Use standard Docker Compose ordering with options before service names:
+
+```bash
+just up --build my-app mysql
+just logs --tail 100 my-app
+just exec -u sail my-app php artisan migrate
+just docker-compose run --rm my-app php artisan migrate
+just pull my-app
+```
+
+The wrapper works from any directory, preserves argument quoting and Docker exit codes, does not echo argument or option values, and exits with a clear error if no `compose.*.yml` files exist. All compose files are loaded together, so keep service names unique and compose files valid.
+
+### Laravel Sail Compatibility
+
+`justfile.sail.dist` mirrors all Sail CLI commands and aliases, `justfile.compose.dist` mirrors the Compose CLI (including the Compose fallback commands Sail forwards), and `justfile` contains only global settings, help/default, and Lardo-specific scripts.
+
+| Sail | `just` |
+|------|--------|
+| `sail up` | `just up` (foreground by default, same as Sail; use `just up -d` to detach) |
+| `sail down` | `just down` |
+| `sail stop` | `just stop` |
+| `sail restart` | `just restart` |
+| `sail ps` | `just ps` |
+| `sail build --no-cache` | `just build --no-cache` |
+| `sail logs` | `just logs` (no forced `-f`; use `just logs -f`) |
+| `sail exec` | `just exec` |
+| `sail artisan ...` | `just artisan <service> ...` (aliases `art`, `a`) |
+| `sail php ...` | `just php <service> ...` |
+| `sail composer ...` | `just composer <service> ...` |
+| `sail cpx ...` | `just cpx <service> ...` |
+| `sail bin ...` | `just bin <service> <command> ...` |
+| `sail run ...` | `just run <service> <command> ...` |
+| `sail debug ...` | `just debug <service> ...` |
+| `sail test ...` | `just test <service> ...` |
+| `sail phpunit ...` | `just phpunit <service> ...` |
+| `sail pest ...` | `just pest <service> ...` |
+| `sail pint ...` | `just pint <service> ...` |
+| `sail dusk ...` | `just dusk <service> ...` |
+| `sail dusk:fails` | `just dusk-fails <service> ...` |
+| `sail tinker` | `just tinker <service> ...` |
+| `sail node/npm/npx/pnpm/pnpx/yarn/bun/bunx ...` | `just node/npm/npx/pnpm/pnpx/yarn/bun/bunx <service> ...` |
+| `sail mysql/mariadb/psql/mongodb/redis/valkey` | `just mysql/mariadb/psql/mongodb/redis/valkey` |
+| `sail shell` / `sail bash` | `just shell <service> ...` / `just bash <service> ...` |
+| `sail root-shell` / `sail root-bash` | `just root-shell <service> ...` / `just root-bash <service> ...` |
+| `sail share` | `just share <service> ...` |
+| `sail open` | `just open <service> ...` |
+| `sail help` | `just help` |
+
+Minimal-surface rule: use the same command name as Sail and only add the Laravel `<service>` as the first argument for app commands; there are no Lardo-only aliases. `sail up` maps to `just up` (foreground by default, same as Sail; `just up -d` starts detached) and `just logs` does not force `-f` (use `just logs -f`).
+
+Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so every app-targeting Sail recipe takes the Laravel service name as its first argument: `just artisan my-app migrate`, `just shell my-app`, `just run my-app php -v`, `just share my-app`, `just open my-app`, `just dusk my-app`, `just dusk-fails my-app`. `APP_USER` (default `sail`) is honored (`APP_USER=custom just shell my-app`); there is no app-service auto-detection env variable. Database CLI commands (`just mysql`, `just mariadb`, `just psql`, `just mongodb`, `just redis`, `just valkey`) target their canonical DB service names and take no app service argument. Compose commands accept optional service names and target all services when omitted (`just up`, `just down`, `just logs`, `just ps`), matching Sail; `just exec` requires a service argument per Docker Compose syntax.
+
+`just run <service> <command>` executes a command inside the app container; use `just docker-compose run --rm my-app ...` for native `docker compose run`. `just docker-compose` is Lardo's host-side raw wrapper, not Sail's in-container `docker-compose` branch. `sail help` maps to `just help`, while `just -h`/`just --help` are `just`'s own flags; `sail dusk:fails` maps to `just dusk-fails` because `just` recipe names cannot contain `:`.
+
+`just` loads `.env` (with shell environment variables taking precedence) for `APP_URL`, `APP_PORT`, `SAIL_SHARE_*`, and `APP_USER`, so `just share`/`just open`/Sail recipes see the same values as Sail.
 
 ### Application Management
 
@@ -348,59 +430,74 @@ myapp.test {
 |---------|-------------|
 | `just add-laravel <name> <php> <mode> <server> [domain]` | Create Laravel app |
 | `just add-laravel-caddy <name> <php> <mode> [domain]` | Create with Caddy |
+| `just add-laravel-caddy-cli <name> <php> [domain]` | Create CLI app with Caddy |
+| `just add-laravel-caddy-fpm <name> <php> [domain]` | Create FPM app with Caddy |
 | `just add-laravel-traefik <name> <php> [domain]` | Create with Traefik |
-| `just shell <service>` | Access container shell |
-| `just exec <service> <command>` | Execute command |
-| `just exec-sail <service> <command>` | Execute as sail user |
+| `just add-host <domain> [service]` / `just remove-host <domain> [service]` | Manage hosts file entries |
+| `just shell <service>` / `just bash <service>` | Access container shell (Sail-style, first arg is the Laravel service) |
+| `just artisan <service> <args...>` | Run Artisan commands (`just art`/`just a` aliases) |
+| `just composer <service> <args...>` | Run Composer |
+| `just cpx <service> <args...>` | Run Composer package executor (PHP 8.2+) |
+| `just node <service> <args...>` | Run Node |
+| `just npm <service> <args...>` | Run npm |
+| `just php <service> <args...>` | Run PHP |
+| `just run <service> <command...>` | Run a command in the app container (Sail semantics) |
+| `just exec [OPTIONS] <service> <command...>` | Raw Docker Compose exec |
+
+### Container Exec Options
+
+Syntax: `just exec [OPTIONS] <service> <command...>` (raw Compose exec; no Lardo-only helper aliases). Use `just shell <service>`, `just artisan <service> ...`, `just php <service> ...`, etc. for Sail-style commands with `-u ${APP_USER:-sail}`.
+
+Docker Compose's native `exec` options are supported directly (`-d/--detach`, `-e/--env`, `--index`, `-T/--no-tty`, `--privileged`, `-u/--user`, `-w/--workdir`, `--dry-run`, and future Compose options); both `--flag value` and `--flag=value` follow Docker Compose behavior. Options go before the service/command per Docker Compose syntax. Arguments are preserved literally through `just` and the wrapper (no `eval`), env values are not printed by the wrapper, and Docker exit codes are propagated.
+
+```bash
+just exec -u sail my-app php artisan migrate
+just exec -e "APP_ENV=testing" my-app php artisan test
+just exec --workdir /var/www/html my-app ls -la
+just exec --dry-run my-app php -v
+```
 
 ### Network & Cleanup
 
-| Command | Description |
-|---------|-------------|
-| `just network` | Show proxy network info |
-| `just clean` | Clean unused containers/images |
-| `just reset <services>` | Reset services (remove volumes) |
-| `just stop-all` | Stop all proxy network services |
-| `just restart-all` | Restart all proxy network services |
+Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Hosts management is available via `just add-host` / `just remove-host` (backed by `scripts/hosts/add.sh` / `scripts/hosts/remove.sh`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `compose-files`) were removed from `justfile` and can be re-added when needed.
 
 ### Examples
 
 #### Using Caddy (Recommended)
 ```bash
 # Create and start Laravel service with Caddy
-just add-laravel-caddy blog 8.3 cli blog.test
-just up caddy blog mysql redis
+just add-laravel-caddy my-app 8.3 cli my-app.test
+just up -d caddy my-app mysql redis
 
 # Access application
-# Add to hosts: 127.0.0.1 blog.test
-# Open: http://blog.test
+# Add to hosts: 127.0.0.1 my-app.test
+# Open: http://my-app.test
 ```
 
 #### Using Traefik
 ```bash
 # Create and start Laravel service with Traefik
-just add-laravel-traefik api 8.3 api.test
-just up traefik api mysql redis
+just add-laravel-traefik my-app 8.3 my-app.test
+just up -d traefik my-app mysql redis
 
 # Access Traefik dashboard: http://traefik.test:8080
-# Access application: http://api.test
+# Access application: http://my-app.test
 ```
 
 #### Working with Applications
 ```bash
-# View logs
-just logs blog
+# View logs (native Compose ordering)
+just logs --tail 100 my-app
 
 # Access shell
-just shell blog
+just shell my-app
 
 # Run Laravel commands
-just exec-sail blog php artisan migrate
-just exec-sail blog composer install
+just artisan my-app migrate
+just composer my-app install
 
 # Clean up
-just down blog
-just clean
+just down my-app
 ```
 
 ## Troubleshooting
@@ -432,14 +529,14 @@ This site can't be reached
 
 Using the built-in command:
 ```bash
-just add-host myapp.test
+just add-host my-app.test
 just add-host traefik.test
 ```
 
 Or manually edit hosts file:
 ```bash
 # /etc/hosts (Linux/macOS) or C:\Windows\System32\drivers\etc\hosts (Windows)
-127.0.0.1 myapp.test traefik.test
+127.0.0.1 my-app.test traefik.test
 ```
 
 **Solution 2:** Use Chrome host resolver rules (no admin rights required):
@@ -472,9 +569,9 @@ This maps all domains matching your `WILDCARD_DOMAIN` pattern to localhost. Repl
 ```yaml
 labels:
   - "traefik.enable=true"
-  - "traefik.http.routers.myapp.rule=Host(`myapp.test`)"
-  - "traefik.http.routers.myapp.entrypoints=web"
-  - "traefik.http.services.myapp.loadbalancer.server.port=80"
+  - "traefik.http.routers.my-app.rule=Host(`my-app.test`)"
+  - "traefik.http.routers.my-app.entrypoints=web"
+  - "traefik.http.services.my-app.loadbalancer.server.port=8000"
 ```
 
 #### Permission Issues
@@ -483,34 +580,34 @@ labels:
 
 **Solution:** Use sail user:
 ```bash
-just exec-sail myapp composer install
+just composer my-app install
 ```
 
 ### Debug Commands
 
 ```bash
 # Check service status
-just status
+just ps
 
 # View service logs
 just logs traefik
-just logs myapp
+just logs my-app
 
 # Inspect network
-just network
+docker network ls | grep proxy
 docker network inspect proxy
 
 # Check container processes
 docker ps --filter "network=proxy"
 
 # Test connectivity
-just exec myapp curl -I http://traefik.test:8080
+just exec my-app curl -I http://traefik.test:8080
 ```
 
 ### Getting Help
 
 - Review service logs: `just logs <service>`
-- Inspect network configuration: `just network`
+- Inspect network configuration: `docker network inspect proxy`
 - Check the project repository: https://gitlab.com/hmt-packages/laradock
 
 ---

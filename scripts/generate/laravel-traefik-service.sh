@@ -13,4 +13,4 @@ bash "$dir/../hosts/add.sh" "$DOMAIN" "$SERVICE"
 
 echo "Created compose.$SERVICE.yml"
 echo "Config: proxy/traefik/dynamic/$SERVICE.yml"
-echo "Start: just up traefik $SERVICE"
+echo "Start: just up -d traefik $SERVICE"

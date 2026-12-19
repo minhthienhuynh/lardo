@@ -33,7 +33,6 @@ required_paths=(
   scripts/generate/laravel-traefik-service.sh
   scripts/hosts/add.sh
   scripts/hosts/remove.sh
-  scripts/lib/log.sh
 )
 
 for path in "${required_paths[@]}"; do
@@ -64,6 +63,7 @@ removed_paths=(
   scripts/add-to-hosts.sh
   scripts/remove-from-hosts.sh
   scripts/log.sh
+  scripts/lib/log.sh
 )
 
 for path in "${removed_paths[@]}"; do
@@ -83,7 +83,7 @@ while IFS= read -r script; do
 done < <(find "$REPO_ROOT/scripts" -type f -name '*.sh' | sort)
 
 stale_refs=$(grep -RInE 'scripts/(_gen-compose|gen-caddy-site|gen-traefik-config|gen-laravel-caddy-service|gen-laravel-traefik-service|add-to-hosts|remove-from-hosts|log)\.sh|stubs/(laravel\.|caddy_|traefik\.conf\.stub)' \
-  "$REPO_ROOT/justfile" "$REPO_ROOT/justfile.dist" "$REPO_ROOT/README.md" "$REPO_ROOT/CLAUDE.md" \
+  "$REPO_ROOT/justfile" "$REPO_ROOT/README.md" "$REPO_ROOT/CLAUDE.md" \
   "$REPO_ROOT"/compose.*.yml "$REPO_ROOT/scripts" "$REPO_ROOT/stubs" 2>/dev/null || true)
 if [ -z "$stale_refs" ]; then
   pass "no stale script/stub path references"

@@ -36,6 +36,19 @@ RUN apk add --no-cache \
     su-exec \
     supervisor;
 
+RUN if php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then \
+        if php -r 'exit(PHP_VERSION_ID >= 80300 ? 0 : 1);'; then \
+            cpx_constraint='cpx/cpx:^2.0'; \
+        else \
+            cpx_constraint='cpx/cpx:^1.0'; \
+        fi; \
+        COMPOSER_HOME=/usr/local/share/composer composer global require --no-interaction --no-progress "$cpx_constraint"; \
+        ln -sf /usr/local/share/composer/vendor/bin/cpx /usr/local/bin/cpx; \
+        chmod -R a+rwX /usr/local/share/composer; \
+    else \
+        echo 'Skipping cpx: requires PHP 8.2 or higher'; \
+    fi
+
 RUN groupadd -f -g ${WWWGROUP} sail
 RUN adduser -D -s /bin/sh -G sail -u 1337 sail
 RUN git config --global --add safe.directory ${WORKDIR}

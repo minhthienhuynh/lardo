@@ -1,0 +1,145 @@
+# Docker compose operations
+docker-compose *args:
+    @bash scripts/docker-compose.sh "$@"
+
+# === Docker Compose subcommands (mirrors docker compose docs) ===
+
+# EXPERIMENTAL - Compose experimental commands
+alpha *args:
+    @just docker-compose alpha "$@"
+
+# Attach local standard input, output, and error streams to a service's running container
+attach *args:
+    @just docker-compose attach "$@"
+
+# Convert compose files into another model
+bridge *args:
+    @just docker-compose bridge "$@"
+
+# Build or rebuild services
+build *args:
+    @just docker-compose build "$@"
+
+# Create a new image from a service container's changes
+commit *args:
+    @just docker-compose commit "$@"
+
+# Parse, resolve and render compose file in canonical format
+config *args:
+    @just docker-compose config "$@"
+
+# Copy files/folders between a service container and the local filesystem
+cp *args:
+    @just docker-compose cp "$@"
+
+# Creates containers for a service
+create *args:
+    @just docker-compose create "$@"
+
+# Stop and remove containers, networks
+down *args:
+    @just docker-compose down "$@"
+
+# Receive real time events from containers
+events *args:
+    @just docker-compose events "$@"
+
+# Execute a command in a running container
+exec *args:
+    @just docker-compose exec "$@"
+
+# Export a service container's filesystem as a tar archive
+export *args:
+    @just docker-compose export "$@"
+
+# List images used by the created containers
+images *args:
+    @just docker-compose images "$@"
+
+# Force stop service containers
+kill *args:
+    @just docker-compose kill "$@"
+
+# View output from containers
+logs *args:
+    @just docker-compose logs "$@"
+
+# List running compose projects
+ls *args:
+    @just docker-compose ls "$@"
+
+# Pause services
+pause *args:
+    @just docker-compose pause "$@"
+
+# List port mappings or print the public port for a specific mapping for the service
+port *args:
+    @just docker-compose port "$@"
+
+# List containers
+ps *args:
+    @just docker-compose ps "$@"
+
+# Publish compose application
+publish *args:
+    @just docker-compose publish "$@"
+
+# Pull service images
+pull *args:
+    @just docker-compose pull "$@"
+
+# Push service images
+push *args:
+    @just docker-compose push "$@"
+
+# Restart service containers
+restart *args:
+    @just docker-compose restart "$@"
+
+# Removes stopped service containers
+rm *args:
+    @just docker-compose rm "$@"
+
+# Scale services
+scale *args:
+    @just docker-compose scale "$@"
+
+# Start services
+start *args:
+    @just docker-compose start "$@"
+
+# Display a live stream of container(s) resource usage statistics
+stats *args:
+    @just docker-compose stats "$@"
+
+# Stop services
+stop *args:
+    @just docker-compose stop "$@"
+
+# Display the running processes
+top *args:
+    @just docker-compose top "$@"
+
+# Unpause services
+unpause *args:
+    @just docker-compose unpause "$@"
+
+# Create and start containers
+up *args:
+    @just docker-compose up "$@"
+
+# Show the Docker Compose version information
+version *args:
+    @just docker-compose version "$@"
+
+# List volumes
+volumes *args:
+    @just docker-compose volumes "$@"
+
+# Block until containers of all (or specified) services stop
+wait *args:
+    @just docker-compose wait "$@"
+
+# Watch build context for service and rebuild/refresh containers when files are updated
+watch *args:
+    @just docker-compose watch "$@"
