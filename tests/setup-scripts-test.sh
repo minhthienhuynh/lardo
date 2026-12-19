@@ -213,10 +213,10 @@ test_just_install_nginx_cli_with_flags() {
   assert_status 0
   if [ -f "$TMP_DIR/compose.myapp.yml" ] \
     && grep -q "PHP_TAG: '8.5-cli'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'listen 80;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && grep -q 'server_name myapp.test;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && grep -q 'ssl_certificate     /etc/nginx/certs/myapp.test.crt;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && grep -q 'ssl_certificate_key /etc/nginx/certs/myapp.test.key;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'ssl_certificate' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
     pass "$CASE: artifacts"
@@ -231,7 +231,8 @@ test_just_install_nginx_fpm_with_flags() {
   assert_status 0
   if [ -f "$TMP_DIR/compose.myapp.yml" ] \
     && grep -q "PHP_TAG: '8.5-fpm'" "$TMP_DIR/compose.myapp.yml" \
-    && grep -q 'fastcgi_pass myapp:9000;' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
+    && grep -q 'fastcgi_pass myapp:9000;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'ssl_certificate' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
     pass "$CASE: artifacts"
   else
     fail "$CASE: missing artifacts; output: $OUTPUT"

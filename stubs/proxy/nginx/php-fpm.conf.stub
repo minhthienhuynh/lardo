@@ -1,13 +1,8 @@
 server {
     listen 80;
     listen [::]:80;
-    listen 443 ssl;
-    listen [::]:443 ssl;
     server_name {{DOMAIN}};
     root /var/www/{{SERVICE}}/public;
-
-    ssl_certificate     /etc/nginx/certs/{{DOMAIN}}.crt;
-    ssl_certificate_key /etc/nginx/certs/{{DOMAIN}}.key;
 
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;

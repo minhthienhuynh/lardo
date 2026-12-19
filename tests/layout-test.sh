@@ -30,6 +30,8 @@ required_paths=(
   stubs/proxy/traefik/reverse-proxy-tls.yml.stub
   stubs/proxy/nginx/reverse-proxy.conf.stub
   stubs/proxy/nginx/php-fpm.conf.stub
+  stubs/proxy/nginx/reverse-proxy-tls.conf.stub
+  stubs/proxy/nginx/php-fpm-tls.conf.stub
   scripts/docker-compose.sh
   scripts/lib/wrap-stub.sh
   scripts/lib/render-template.sh
@@ -46,6 +48,7 @@ required_paths=(
   scripts/lib/prompt.sh
   scripts/install.sh
   scripts/install/php.sh
+  scripts/install/nginx.sh
 )
 
 for path in "${required_paths[@]}"; do
@@ -142,6 +145,26 @@ if [ -f "$TMP_DIR/proxy/caddy/sites/demo.conf" ] \
   pass "caddy tls generator smoke test"
 else
   fail "caddy tls generator smoke test"
+fi
+
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/nginx-site.sh" demo demo.test 8000 stubs/proxy/nginx/reverse-proxy.conf.stub)
+if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
+  && grep -q 'listen 80;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q 'ssl_certificate' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
+  pass "nginx http generator smoke test"
+else
+  fail "nginx http generator smoke test"
+fi
+
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/nginx-site.sh" demo demo.test 8000 stubs/proxy/nginx/reverse-proxy-tls.conf.stub)
+if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
+  && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && grep -q 'ssl_certificate     /etc/nginx/certs/demo.test.crt;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
+  pass "nginx tls generator smoke test"
+else
+  fail "nginx tls generator smoke test"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test 8000)
