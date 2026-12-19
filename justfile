@@ -62,6 +62,8 @@ help:
       just install my-app
       just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
       just install my-app --server=traefik --mode=cli --tls
+      just install my-app --server=caddy --mode=cli --tls
+      just install my-app --server=nginx --mode=cli --tls
       just install my-app --mode=fpm --server=nginx
       just add mysql redis
       just up my-app mysql

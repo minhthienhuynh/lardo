@@ -205,7 +205,12 @@ just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=m
 
 # FPM mode (PHP-FPM + Caddy)
 just install my-app --runtime=php --php=8.5 --mode=fpm --server=caddy --domain=my-app.test
+
+# HTTPS with Caddy internal CA
+just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --tls --domain=my-app.test
 ```
+
+`--tls` works with both CLI and FPM modes; Caddy uses its internal CA to issue a certificate for the domain.
 
 #### Method 2: Using Traefik
 
@@ -227,17 +232,19 @@ Traefik mounts `proxy/traefik/certs` at `/certs` and loads TLS certificates from
 Set up an existing Laravel application with Nginx:
 
 ```bash
-# Generate a local TLS certificate (self-signed or mkcert when available)
-bash scripts/certs/generate.sh my-app.test
-
-# CLI mode (HTTP reverse proxy)
+# HTTP (default)
 just install my-app --server=nginx
 
-# FPM mode (PHP-FPM + Nginx)
+# HTTPS (generates a local cert when missing)
+just install my-app --server=nginx --tls
+
+# FPM mode (HTTP or add --tls)
 just install my-app --mode=fpm --server=nginx
 ```
 
-Nginx mounts `proxy/nginx/certs` at `/etc/nginx/certs` and listens on both `HTTP_PORT` (80) and `HTTPS_PORT` (443).
+`--tls` auto-generates `proxy/nginx/certs/<domain>.crt`/`.key` via `scripts/certs/generate.sh` (mkcert when available, otherwise self-signed) when missing; existing certs are preserved.
+
+Nginx mounts `proxy/nginx/certs` at `/etc/nginx/certs`. HTTP sites listen on port 80 only; `--tls` sites listen on both 80 and 443 with SSL (`HTTP_PORT`/`HTTPS_PORT` are published by the container).
 
 #### Method 4: Manual Configuration
 
@@ -379,14 +386,24 @@ Traefik is CLI-only (no FPM); `just install --server=traefik --mode=cli` generat
 
 ### Caddy Configuration
 
-Caddy provides automatic HTTPS and simpler configuration:
+Caddy provides automatic HTTPS and simpler configuration. `--tls` uses Caddy's internal CA:
 
 ```caddyfile
-# proxy/caddy/sites/my-app.conf
+# proxy/caddy/sites/my-app.conf (HTTP)
+my-app.test:80 {
+    reverse_proxy my-app:8000
+}
+
+# proxy/caddy/sites/my-app.conf (HTTPS via --tls)
 my-app.test {
+    tls internal
     reverse_proxy my-app:8000
 }
 ```
+
+In FPM mode the backend port is fixed at `9000` (`php_fastcgi my-app:9000`); reverse proxy mode uses `my-app:8000`.
+
+Caddy's `--tls` certificates are signed by its internal CA and stored in the `caddy_data` volume. To avoid browser warnings, export and trust `root.crt` from `/data/caddy/pki/authorities/local/root.crt` (e.g. `docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt`).
 
 ## Commands
 

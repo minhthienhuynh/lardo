@@ -62,11 +62,12 @@ Existing app repos are set up via `just install` and service stubs via `just add
 2. `scripts/lib/wrap-stub.sh` — shared helper that substitutes `{{SERVICE}}`/`{{PHP_VERSION}}`, wraps a stub in `stubs/compose.stub`, and refuses to overwrite an existing output file (`render_template` lives in `scripts/lib/render-template.sh`; `validate.sh`/`prompt.sh` hold shared validation and prompt helpers)
 3. `scripts/generate/app-compose.sh` — runtime/variant-aware app compose generator (`app-compose.sh <service> <runtime> <variant> <version> [domain]`) using `stubs/apps/<runtime>/<variant>.stub`
 4. `scripts/generate/service-compose.sh` — `just add <service...>` generator using `stubs/services/<service>.stub`
-5. `scripts/generate/caddy-site.sh` — generates `proxy/caddy/sites/<name>.conf` from `stubs/proxy/caddy/reverse-proxy.conf.stub` or `php-fpm.conf.stub` (`<mode>` selects FPM)
-6. `scripts/generate/traefik-config.sh` — generates `proxy/traefik/dynamic/<name>.yml` from `stubs/proxy/traefik/reverse-proxy.yml.stub`
-7. `scripts/generate/nginx-site.sh` — generates `proxy/nginx/sites/<name>.conf` from `stubs/proxy/nginx/reverse-proxy.conf.stub` or `php-fpm.conf.stub` (`<mode>` selects FPM)
+5. `scripts/generate/caddy-site.sh` — `caddy-site.sh <service> <domain> [stub]` generates `proxy/caddy/sites/<name>.conf`; stubs are `reverse-proxy.conf.stub`/`php-fpm.conf.stub` (HTTP, `{{DOMAIN}}:80`, fixed backend `{{SERVICE}}:8000` / `{{SERVICE}}:9000`) and `reverse-proxy-tls.conf.stub`/`php-fpm-tls.conf.stub` (bare `{{DOMAIN}}` + `tls internal`); it renders only `SERVICE`/`DOMAIN`
+6. `scripts/generate/traefik-config.sh` — generates `proxy/traefik/dynamic/<name>.yml` from `stubs/proxy/traefik/reverse-proxy.yml.stub` (or `reverse-proxy-tls.yml.stub` with `--tls`)
+7. `scripts/generate/nginx-site.sh` — generates `proxy/nginx/sites/<name>.conf` from `stubs/proxy/nginx/reverse-proxy.conf.stub` / `php-fpm.conf.stub` (HTTP, listen on 80 only) or `reverse-proxy-tls.conf.stub` / `php-fpm-tls.conf.stub` (TLS, listen on 80 + 443 ssl with `/etc/nginx/certs/<domain>.crt`/`.key`)
+8. `scripts/install/nginx.sh` — handles `--server=nginx` (dispatched from `scripts/install/php.sh`); with `--tls`, generates missing `proxy/nginx/certs/<domain>.crt`/`.key` via `scripts/certs/generate.sh --target nginx` and preserves existing certs
 
-`scripts/install/php.sh` calls the app compose generator, then the proxy config generator, then `scripts/hosts/add.sh`. Future runtimes add `scripts/install/<runtime>.sh` and `stubs/apps/<runtime>/...` without touching the generic scripts. For Traefik, `--tls` selects `stubs/proxy/traefik/reverse-proxy-tls.yml.stub` (`websecure` + `tls: true`); the default `stubs/proxy/traefik/reverse-proxy.yml.stub` uses the `web` entrypoint (HTTP).
+`scripts/install/php.sh` calls the app compose generator, then the proxy config generator, then `scripts/hosts/add.sh`; for `--server=nginx` it delegates to `scripts/install/nginx.sh`. Future runtimes add `scripts/install/<runtime>.sh` and `stubs/apps/<runtime>/...` without touching the generic scripts. `--tls` is supported for `caddy`, `traefik`, and `nginx`. For Traefik, `--tls` selects `stubs/proxy/traefik/reverse-proxy-tls.yml.stub` (`websecure` + `tls: true`); the default `stubs/proxy/traefik/reverse-proxy.yml.stub` uses the `web` entrypoint (HTTP). For Caddy, `--tls` selects the `*-tls.conf.stub` variant (`tls internal`, internal CA certs stored in the `caddy_data` volume). For Nginx, `--tls` selects the `*-tls.conf.stub` variant and auto-generates certs when missing.
 
 **When adding a new PHP extension build arg**, update both `stubs/apps/php/laravel.cli.stub` and `stubs/apps/php/laravel.fpm.stub` (they share the same arg set but differ in PHP tag, WORKDIR, and supervisor command).
 
@@ -81,9 +82,9 @@ Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INST
 
 **Traefik** (`compose.traefik.yml`): Docker socket mounted for auto-discovery via labels. Dynamic file config in `proxy/traefik/dynamic/` via `--providers.file.directory=/dynamic`. Traefik is CLI-only (`--mode=cli`; FPM is rejected — use Caddy/Nginx). Entrypoints `web` (HTTP) and `websecure` (HTTPS); no global HTTP→HTTPS redirect — per-app routers choose the entrypoint (`just install --server=traefik --mode=cli --tls` for HTTPS). TLS certs loaded from `proxy/traefik/dynamic/tls.yml` with certs mounted at `/certs`. Dashboard at `https://traefik.test` (`DASHBOARD_PORT` also published for direct access) with basic auth.
 
-**Caddy** (`compose.caddy.yml`): `proxy/caddy/Caddyfile` imports `proxy/caddy/sites/*.conf`. Simpler — no Docker socket needed. Mounts `$PWD/../www` to serve app code.
+**Caddy** (`compose.caddy.yml`): `proxy/caddy/Caddyfile` imports `proxy/caddy/sites/*.conf`. Simpler — no Docker socket needed. Mounts `$PWD/../www` to serve app code and a `caddy_data` volume for Caddy state. HTTP stubs bind `{{DOMAIN}}:80`; `--tls` stubs use bare `{{DOMAIN}}` + `tls internal` (internal CA at `/data/caddy/pki/authorities/local/root.crt`). Backend ports are fixed: `{{SERVICE}}:8000` (reverse proxy) and `{{SERVICE}}:9000` (PHP-FPM).
 
-**Nginx** (`compose.nginx.yml`): `proxy/nginx/nginx.conf` includes `proxy/nginx/sites/*.conf`. Supports HTTP reverse proxy (`proxy_pass`) and PHP-FPM (`fastcgi_pass`).
+**Nginx** (`compose.nginx.yml`): `proxy/nginx/nginx.conf` includes `proxy/nginx/sites/*.conf`. Supports HTTP reverse proxy (`proxy_pass`) and PHP-FPM (`fastcgi_pass`). HTTP stubs listen on 80 only; `--tls` stubs listen on 80 + 443 ssl using `/etc/nginx/certs/<domain>.crt`/`.key` (mounted from `proxy/nginx/certs`). `--tls` auto-generates missing certs via `scripts/certs/generate.sh --target nginx` and preserves existing certs.
 
 ### Container user model
 
@@ -122,7 +123,8 @@ Copy `.env.example` to `.env`. Key variables:
 | `scripts/generate/app-compose.sh` | Runtime/variant-aware app compose generator (`compose.<name>.yml`) |
 | `scripts/generate/service-compose.sh` | Service stub compose generator (`just add`) |
 | `scripts/generate/nginx-site.sh` | Nginx site generator (`proxy/nginx/sites/<name>.conf`) |
-| `scripts/certs/generate.sh` | Local TLS cert generator (mkcert or openssl) for Nginx |
+| `scripts/install/nginx.sh` | Nginx installer (`--server=nginx`, `--tls` cert auto-generation) |
+| `scripts/certs/generate.sh` | Local TLS cert generator (mkcert or openssl) for Nginx and Traefik |
 | `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` | Hosts file management scripts (no `just` recipes currently) |
 | `stubs/` | Templates: `apps/php/`, `services/`, `proxy/` |
 | `runtimes/php/Dockerfile` | Single multi-stage PHP build with opt-in extensions |
