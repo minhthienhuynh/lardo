@@ -158,7 +158,9 @@ test_just_install_caddy_cli_with_flags() {
   if [ -f "$TMP_DIR/compose.myapp.yml" ] \
     && grep -q 'context: ./runtimes/php' "$TMP_DIR/compose.myapp.yml" \
     && grep -q "PHP_TAG: '8.3-cli'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
     && grep -q 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && ! grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
     && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
     pass "$CASE: artifacts"
   else
@@ -197,13 +199,77 @@ test_just_install_traefik_tls_with_flags() {
   fi
 }
 
-test_just_install_tls_requires_traefik() {
-  CASE="just install --tls rejects non-traefik servers"
-  run_just_from "$TMP_DIR" install myapp --runtime=php --server=caddy --tls --domain=myapp.test
-  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q -- '--tls is only supported with --server=traefik'; then
-    pass "$CASE: rejected"
+test_just_install_caddy_tls_with_flags() {
+  CASE="just install with caddy + --tls uses internal CA"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.3 --mode=cli --server=caddy --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/caddy/sites/myapp.conf" ] \
+    && grep -q '^myapp.test {' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && ! grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf"; then
+    pass "$CASE: tls site created"
   else
-    fail "$CASE: expected rejection; status=$STATUS output: $OUTPUT"
+    fail "$CASE: expected tls internal; output: $OUTPUT"
+  fi
+}
+
+test_just_install_caddy_fpm_tls_with_flags() {
+  CASE="just install with caddy fpm + --tls keeps php_fastcgi on 9000"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=fpm --server=caddy --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/caddy/sites/myapp.conf" ] \
+    && grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'php_fastcgi myapp:9000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && ! grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf"; then
+    pass "$CASE: fpm tls site created"
+  else
+    fail "$CASE: expected fpm tls; output: $OUTPUT"
+  fi
+}
+
+test_just_install_nginx_tls_with_flags() {
+  CASE="just install with nginx + --tls generates certs and tls site"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && [ -f "$TMP_DIR/proxy/nginx/certs/myapp.test.crt" ] \
+    && [ -f "$TMP_DIR/proxy/nginx/certs/myapp.test.key" ] \
+    && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'ssl_certificate     /etc/nginx/certs/myapp.test.crt;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'ssl_certificate_key /etc/nginx/certs/myapp.test.key;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
+    pass "$CASE: tls site and certs created"
+  else
+    fail "$CASE: expected nginx tls; output: $OUTPUT"
+  fi
+}
+
+test_just_install_nginx_fpm_tls_with_flags() {
+  CASE="just install with nginx fpm + --tls keeps fastcgi_pass on 9000"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=fpm --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'fastcgi_pass myapp:9000;' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
+    pass "$CASE: fpm tls site created"
+  else
+    fail "$CASE: expected nginx fpm tls; output: $OUTPUT"
+  fi
+}
+
+test_just_install_nginx_reuses_existing_cert() {
+  CASE="just install with nginx + --tls keeps existing cert"
+  mkdir -p "$TMP_DIR/proxy/nginx/certs"
+  printf 'existing cert\n' > "$TMP_DIR/proxy/nginx/certs/myapp.test.crt"
+  printf 'existing key\n' > "$TMP_DIR/proxy/nginx/certs/myapp.test.key"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.crt")" = "existing cert" ] \
+    && [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.key")" = "existing key" ]; then
+    pass "$CASE: existing cert preserved"
+  else
+    fail "$CASE: existing cert overwritten"
   fi
 }
 
@@ -532,9 +598,13 @@ setup_tests=(
   test_just_install_caddy_cli_with_flags
   test_just_install_traefik_cli_with_flags
   test_just_install_traefik_tls_with_flags
-  test_just_install_tls_requires_traefik
+  test_just_install_caddy_tls_with_flags
+  test_just_install_caddy_fpm_tls_with_flags
   test_just_install_nginx_cli_with_flags
   test_just_install_nginx_fpm_with_flags
+  test_just_install_nginx_tls_with_flags
+  test_just_install_nginx_fpm_tls_with_flags
+  test_just_install_nginx_reuses_existing_cert
   test_just_install_rejects_traefik_fpm
   test_just_install_uses_defaults
   test_just_install_lardo_interactive_never

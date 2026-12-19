@@ -70,11 +70,6 @@ if [ "$mode" = "fpm" ] && [ "$server" = "traefik" ]; then
   exit 1
 fi
 
-if [ "$tls" -eq 1 ] && [ "$server" != "traefik" ]; then
-  echo "Error: --tls is only supported with --server=traefik" >&2
-  exit 1
-fi
-
 if [ -z "$domain" ]; then
   default_domain="$(default_domain_for "$SERVICE" "$PROJECT_ROOT")"
   if interactive_enabled; then
@@ -115,11 +110,15 @@ DOMAIN=$(bash scripts/generate/app-compose.sh "$SERVICE" php "laravel.$mode" "$p
 if [ "$mode" = "fpm" ]; then
   PORT=9000
   CADDY_STUB="stubs/proxy/caddy/php-fpm.conf.stub"
+  CADDY_TLS_STUB="stubs/proxy/caddy/php-fpm-tls.conf.stub"
   NGINX_STUB="stubs/proxy/nginx/php-fpm.conf.stub"
+  NGINX_TLS_STUB="stubs/proxy/nginx/php-fpm-tls.conf.stub"
 else
   PORT=8000
   CADDY_STUB="stubs/proxy/caddy/reverse-proxy.conf.stub"
+  CADDY_TLS_STUB="stubs/proxy/caddy/reverse-proxy-tls.conf.stub"
   NGINX_STUB="stubs/proxy/nginx/reverse-proxy.conf.stub"
+  NGINX_TLS_STUB="stubs/proxy/nginx/reverse-proxy-tls.conf.stub"
 fi
 
 case "$server" in
@@ -133,10 +132,16 @@ case "$server" in
     echo "Config: proxy/traefik/dynamic/$SERVICE.yml"
     ;;
   nginx)
-    bash scripts/generate/nginx-site.sh "$SERVICE" "$DOMAIN" "$PORT" "$NGINX_STUB"
-    echo "Config: proxy/nginx/sites/$SERVICE.conf"
+    nginx_args=("$SERVICE" "--php=$php_version" "--mode=$mode" "--domain=$DOMAIN")
+    if [ "$tls" -eq 1 ]; then
+      nginx_args+=("--tls")
+    fi
+    exec bash scripts/install/nginx.sh "${nginx_args[@]}"
     ;;
   *)
+    if [ "$tls" -eq 1 ]; then
+      CADDY_STUB="$CADDY_TLS_STUB"
+    fi
     bash scripts/generate/caddy-site.sh "$SERVICE" "$DOMAIN" "$CADDY_STUB"
     echo "Config: proxy/caddy/sites/$SERVICE.conf"
     ;;
