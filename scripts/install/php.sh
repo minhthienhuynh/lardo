@@ -124,7 +124,7 @@ case "$server" in
     else
       TRAEFIK_STUB="stubs/proxy/traefik/reverse-proxy.yml.stub"
     fi
-    bash scripts/generate/traefik-config.sh "$SERVICE" "$DOMAIN" "$PORT" "$TRAEFIK_STUB"
+    bash scripts/generate/traefik-config.sh "$SERVICE" "$DOMAIN" "$TRAEFIK_STUB"
     echo "Config: proxy/traefik/dynamic/$SERVICE.yml"
     ;;
   nginx)

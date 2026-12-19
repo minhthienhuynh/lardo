@@ -10,4 +10,4 @@ http:
     my-service:
       loadBalancer:
         servers:
-          - url: "http://{{SERVICE}}:{{PORT}}"
+          - url: "http://{{SERVICE}}:8000"

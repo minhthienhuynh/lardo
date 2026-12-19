@@ -176,9 +176,11 @@ else
   fail "nginx.conf missing connection_upgrade map or sites include"
 fi
 
-(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test 8000)
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test stubs/proxy/traefik/reverse-proxy.yml.stub)
 if [ -f "$TMP_DIR/proxy/traefik/dynamic/demo.yml" ] \
-  && grep -q 'Host(`demo.test`)' "$TMP_DIR/proxy/traefik/dynamic/demo.yml"; then
+  && grep -q 'Host(`demo.test`)' "$TMP_DIR/proxy/traefik/dynamic/demo.yml" \
+  && grep -q 'url: "http://demo:8000"' "$TMP_DIR/proxy/traefik/dynamic/demo.yml" \
+  && ! grep -q '{{PORT}}' "$TMP_DIR/proxy/traefik/dynamic/demo.yml"; then
   pass "traefik generator smoke test"
 else
   fail "traefik generator smoke test"

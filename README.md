@@ -382,7 +382,7 @@ http:
           - url: "http://my-app:8000"
 ```
 
-Traefik is CLI-only (no FPM); `just install --server=traefik --mode=cli` generates this config with `entrypoints: [web]`, and `--tls` switches to `websecure` + `tls: true`.
+Traefik is CLI-only (no FPM); `just install --server=traefik --mode=cli` generates this config with `entrypoints: [web]` and fixed backend `my-app:8000`, and `--tls` switches to `websecure` + `tls: true`.
 
 ### Caddy Configuration
 
