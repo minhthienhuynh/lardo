@@ -111,14 +111,10 @@ if [ "$mode" = "fpm" ]; then
   PORT=9000
   CADDY_STUB="stubs/proxy/caddy/php-fpm.conf.stub"
   CADDY_TLS_STUB="stubs/proxy/caddy/php-fpm-tls.conf.stub"
-  NGINX_STUB="stubs/proxy/nginx/php-fpm.conf.stub"
-  NGINX_TLS_STUB="stubs/proxy/nginx/php-fpm-tls.conf.stub"
 else
   PORT=8000
   CADDY_STUB="stubs/proxy/caddy/reverse-proxy.conf.stub"
   CADDY_TLS_STUB="stubs/proxy/caddy/reverse-proxy-tls.conf.stub"
-  NGINX_STUB="stubs/proxy/nginx/reverse-proxy.conf.stub"
-  NGINX_TLS_STUB="stubs/proxy/nginx/reverse-proxy-tls.conf.stub"
 fi
 
 case "$server" in

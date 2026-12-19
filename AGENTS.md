@@ -103,7 +103,6 @@ Copy `.env.example` to `.env`. Key variables:
 - `APP_PORT` — application port used by `just share`/`just open` (default 80)
 - `WILDCARD_DOMAIN` — auto-generates domain names from service name (default `*.test`)
 - `LARDO_INTERACTIVE` — `just install` prompt mode: `auto` (TTY only, default), `always`, or `never`
-- `TRAEFIK_DASHBOARD_AUTH_HASH` — htpasswd hash for Traefik dashboard basic auth
 - `WWWGROUP` / `WWWUSER` — container user/group IDs (default `1000`; use `id -u` / `id -g` on your host)
 
 ## Key files

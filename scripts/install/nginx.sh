@@ -14,6 +14,8 @@ cd "$PROJECT_ROOT"
 
 . "$SCRIPT_DIR/../lib/validate.sh"
 . "$SCRIPT_DIR/../lib/prompt.sh"
+validate_service_name "$SERVICE"
+validate_interactive
 
 php_version=""
 mode=""

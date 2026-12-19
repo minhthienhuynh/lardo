@@ -239,7 +239,8 @@ test_just_install_nginx_tls_with_flags() {
     && grep -q 'ssl_certificate     /etc/nginx/certs/myapp.test.crt;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && grep -q 'ssl_certificate_key /etc/nginx/certs/myapp.test.key;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
     pass "$CASE: tls site and certs created"
   else
     fail "$CASE: expected nginx tls; output: $OUTPUT"
@@ -252,7 +253,8 @@ test_just_install_nginx_fpm_tls_with_flags() {
   assert_status 0
   if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
     && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && grep -q 'fastcgi_pass myapp:9000;' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
+    && grep -q 'fastcgi_pass myapp:9000;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
     pass "$CASE: fpm tls site created"
   else
     fail "$CASE: expected nginx fpm tls; output: $OUTPUT"
@@ -267,7 +269,8 @@ test_just_install_nginx_reuses_existing_cert() {
   run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --tls --domain=myapp.test
   assert_status 0
   if [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.crt")" = "existing cert" ] \
-    && [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.key")" = "existing key" ]; then
+    && [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.key")" = "existing key" ] \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
     pass "$CASE: existing cert preserved"
   else
     fail "$CASE: existing cert overwritten"
