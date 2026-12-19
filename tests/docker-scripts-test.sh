@@ -12,6 +12,7 @@ new_fixture() {
   TMP_DIR="$(mktemp -d)"
   mkdir -p "$TMP_DIR/scripts" "$TMP_DIR/bin"
   cp "$REPO_ROOT/scripts/docker-compose.sh" "$TMP_DIR/scripts/"
+  cp -R "$REPO_ROOT/scripts/lib" "$TMP_DIR/scripts/"
   cp "$REPO_ROOT/justfile" "$TMP_DIR/"
   for dist in justfile.compose.dist justfile.sail.dist; do
     if [ -f "$REPO_ROOT/$dist" ]; then
@@ -218,7 +219,7 @@ test_just_shell_and_root_shell_fall_back_to_sh() {
 }
 
 test_just_removed_helpers_are_gone() {
-  local names=(build-up dce dc status network clean reset stop-all restart-all compose-files manage-containers)
+  local names=(build-up dce dc status network clean reset stop-all restart-all add-host remove-host compose-files manage-containers)
   local name
   for name in "${names[@]}"; do
     if (cd "$TMP_DIR" && just --justfile "$TMP_DIR/justfile" --show "$name" >/dev/null 2>&1); then
@@ -227,19 +228,6 @@ test_just_removed_helpers_are_gone() {
     fi
   done
   pass "removed helpers are gone"
-}
-
-test_just_lardo_recipes_are_wired() {
-  CASE="just exposes Lardo generator and hosts recipes"
-  local names=(add-laravel add-laravel-caddy add-laravel-caddy-cli add-laravel-caddy-fpm add-laravel-traefik add-host remove-host)
-  local name
-  for name in "${names[@]}"; do
-    if ! (cd "$TMP_DIR" && just --justfile "$TMP_DIR/justfile" --show "$name" >/dev/null 2>&1); then
-      fail "$CASE: missing recipe '$name'"
-      return
-    fi
-  done
-  pass "$CASE"
 }
 
 test_just_docker_compose_passes_native_options() {
@@ -577,7 +565,6 @@ test_just_help_lists_command_surface() {
     shell root-shell share open docker-compose
     "(art, a)" "(bash)" "(root-bash)"
     "just docker-compose run"
-    "add-laravel" "add-host" "remove-host"
   )
   local item
   for item in "${expected[@]}"; do
@@ -605,7 +592,6 @@ just_tests=(
   test_just_exec_does_not_echo_env_values
   test_just_shell_and_root_shell_fall_back_to_sh
   test_just_removed_helpers_are_gone
-  test_just_lardo_recipes_are_wired
   test_just_docker_compose_passes_native_options
   test_just_up_matches_compose
   test_just_logs_matches_compose

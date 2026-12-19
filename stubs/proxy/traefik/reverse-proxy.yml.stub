@@ -3,9 +3,11 @@ http:
     my-router:
       rule: "Host(`{{DOMAIN}}`)"
       service: my-service
+      entrypoints:
+        - web
 
   services:
     my-service:
       loadBalancer:
         servers:
-          - url: "http://{{SERVICE}}:8000"
+          - url: "http://{{SERVICE}}:{{PORT}}"

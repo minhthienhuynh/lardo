@@ -3,8 +3,11 @@ set -euo pipefail
 
 SERVICE="$1"
 DOMAIN="$2"
-MODE="$3"
+STUB="${3:-stubs/proxy/caddy/reverse-proxy.conf.stub}"
 
-mkdir -p "proxy/caddy/sites"
-sed -e "s/{{SERVICE}}/$SERVICE/g" \
-    -e "s/{{DOMAIN}}/$DOMAIN/g" "stubs/proxy/caddy/$MODE.conf.stub" > "proxy/caddy/sites/$SERVICE.conf"
+dir="$(dirname "$0")"
+# shellcheck source=scripts/lib/render-template.sh
+. "$dir/../lib/render-template.sh"
+
+render_template "$STUB" "proxy/caddy/sites/$SERVICE.conf" \
+  "SERVICE=$SERVICE" "DOMAIN=$DOMAIN"

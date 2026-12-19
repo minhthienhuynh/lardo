@@ -51,15 +51,17 @@ Before you begin, ensure you have the following installed:
    cp .env.example .env
    ```
 
-3. **Create and start Laravel service with Caddy:**
+3. **Start your Laravel app with Caddy:**
+   > `just install` configures an **existing** Laravel repo at `../www/my-app` (must contain `artisan` and `composer.json`); it does not scaffold a new app.
+
    ```bash
-   just add-laravel-caddy my-app 8.3 cli my-app.test
+   just install my-app --php=8.5
    just up -d caddy my-app
    ```
 
    **Or with Traefik:**
    ```bash
-   just add-laravel-traefik my-app 8.3 my-app.test
+   just install my-app --php=8.5 --mode=cli --server=traefik
    just up -d traefik my-app
    ```
 
@@ -84,9 +86,9 @@ docker-env/             # Docker environment
 └── compose.*.yml       # Docker Compose service definitions
 
 www/                    # Your Laravel applications (same level as docker-env)
-├── blog/               # Laravel application
-├── api/                # Another Laravel application
-└── shop/               # Yet another Laravel application
+├── my-app/             # Laravel application
+├── my-api/             # Another Laravel application
+└── my-shop/            # Yet another Laravel application
 ```
 
 ### Environment Configuration
@@ -99,8 +101,8 @@ HTTP_PORT=80
 HTTPS_PORT=443
 DASHBOARD_PORT=8080
 
-# Traefik Dashboard Authentication
-DASHBOARD_AUTH_HASH=admin:$2y$10$...
+# Traefik Dashboard Authentication (htpasswd hash; escape $ as $$)
+TRAEFIK_DASHBOARD_AUTH_HASH=
 
 # Database Credentials
 MYSQL_ROOT_PASSWORD=root
@@ -111,6 +113,13 @@ MYSQL_PASSWORD=secret
 # Application Paths (relative to docker environment directory)
 APP_CODE_PATH_HOST=../www
 DATA_PATH_HOST=./data
+
+# Prompt for missing values in `just install`: auto (TTY only) | always | never
+LARDO_INTERACTIVE=auto
+
+# Container user/group IDs (use `id -u` / `id -g` on your host)
+WWWGROUP=1000
+WWWUSER=1000
 ```
 
 ## Services
@@ -125,7 +134,7 @@ This environment provides a comprehensive set of services through Docker Compose
 - **Traefik** - Cloud-native reverse proxy
 
 #### PHP Runtimes
-- **PHP-FPM** - FastCGI Process Manager (7.4, 8.0, 8.1, 8.2, 8.3)
+- **PHP-FPM** - FastCGI Process Manager (7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5)
 - **PHP-CLI** - Command Line Interface
 
 #### Databases
@@ -154,7 +163,7 @@ This environment provides a comprehensive set of services through Docker Compose
 Start services (foreground; add `-d` to detach):
 ```bash
 just up [SERVICE...]
-just up -d caddy blog
+just up -d caddy my-app
 ```
 
 Stop services:
@@ -185,32 +194,71 @@ See the [Commands](#commands) section for the full Docker Compose and Laravel Sa
 
 #### Method 1: Using Caddy (Recommended)
 
-Create a Laravel service with Caddy web server:
+Set up an existing Laravel application with Caddy web server:
 
 ```bash
+# Interactive prompts (or pass flags)
+just install my-app
+
 # CLI mode (Artisan serve)
-just add-laravel-caddy-cli my-app 8.3 my-app.test
+just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
 
 # FPM mode (PHP-FPM + Caddy)
-just add-laravel-caddy-fpm my-app 8.3 my-app.test
+just install my-app --runtime=php --php=8.5 --mode=fpm --server=caddy --domain=my-app.test
+
+# HTTPS with Caddy internal CA
+just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --tls --domain=my-app.test
 ```
+
+`--tls` works with both CLI and FPM modes; Caddy uses its internal CA to issue a certificate for the domain.
 
 #### Method 2: Using Traefik
 
-Create a Laravel service with Traefik labels:
+Set up an existing Laravel application with Traefik:
 
 ```bash
-just add-laravel-traefik my-app 8.3 my-app.test
+# HTTP (default, no TLS; Traefik is CLI-only)
+just install my-app --server=traefik --mode=cli
+
+# HTTPS (requires a certificate; generate one first)
+bash scripts/certs/generate.sh my-app.test --target traefik
+just install my-app --server=traefik --mode=cli --tls
 ```
 
-#### Method 3: Manual Configuration
+Traefik mounts `proxy/traefik/certs` at `/certs` and loads TLS certificates from `proxy/traefik/dynamic/tls.yml`. `--tls` switches the app router to `websecure` (HTTPS on `HTTPS_PORT`); without it the router uses `web` (HTTP on `HTTP_PORT`).
+
+#### Method 3: Using Nginx
+
+Set up an existing Laravel application with Nginx:
+
+```bash
+# HTTP (default)
+just install my-app --server=nginx
+
+# HTTPS (generates a local cert when missing)
+just install my-app --server=nginx --tls
+
+# FPM mode (HTTP or add --tls)
+just install my-app --mode=fpm --server=nginx
+```
+
+`--tls` auto-generates `proxy/nginx/certs/<domain>.crt`/`.key` via `scripts/certs/generate.sh` (mkcert when available, otherwise self-signed) when missing; existing certs are preserved.
+
+Nginx mounts `proxy/nginx/certs` at `/etc/nginx/certs`. HTTP sites listen on port 80 only; `--tls` sites listen on both 80 and 443 with SSL (`HTTP_PORT`/`HTTPS_PORT` are published by the container).
+
+#### Method 4: Manual Configuration
 
 1. **Generate service file:**
    ```bash
-   just add-laravel my-app 8.3 cli caddy my-app.test
+   just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
    ```
 
-2. **Customize the generated `compose.my-app.yml`:**
+2. **Add services from stubs:**
+   ```bash
+   just add mysql redis
+   ```
+
+3. **Customize the generated `compose.my-app.yml`:**
    ```yaml
    services:
      my-app:
@@ -218,7 +266,7 @@ just add-laravel-traefik my-app 8.3 my-app.test
          context: ./runtimes/php
          dockerfile: Dockerfile
          args:
-           PHP_TAG: '8.3-cli'
+           PHP_TAG: '8.5-cli'
        volumes:
          - ./www/my-app:/var/www/html
        networks:
@@ -230,11 +278,11 @@ just add-laravel-traefik my-app 8.3 my-app.test
 
 ### Application Structure
 
-Your existing Laravel application should look like this:
+`just install` expects your existing Laravel application to look like this:
 
 ```
 www/
-└── my-app/                 # Your Laravel application
+└── my-app/                  # Your Laravel application
     ├── app/
     ├── bootstrap/
     ├── config/
@@ -297,8 +345,10 @@ Traefik automatically discovers services through Docker labels and routes traffi
 
 #### Dashboard Access
 
-- **URL:** http://traefik.test:8080
-- **Authentication:** Basic Auth (configured via `DASHBOARD_AUTH_HASH`)
+- **URL:** http://traefik.test:8080 (or `https://traefik.test` with `--tls` certificates)
+- **Authentication:** Basic Auth (configured via `TRAEFIK_DASHBOARD_AUTH_HASH`)
+
+Traefik only supports `--mode=cli`; PHP-FPM requires Caddy or Nginx (`--mode=fpm --server=caddy|nginx`).
 
 #### Service Labels
 
@@ -323,6 +373,8 @@ http:
     my-app:
       rule: "Host(`my-app.test`)"
       service: "my-app"
+      entrypoints:
+        - web
   services:
     my-app:
       loadBalancer:
@@ -330,16 +382,28 @@ http:
           - url: "http://my-app:8000"
 ```
 
+Traefik is CLI-only (no FPM); `just install --server=traefik --mode=cli` generates this config with `entrypoints: [web]`, and `--tls` switches to `websecure` + `tls: true`.
+
 ### Caddy Configuration
 
-Caddy provides automatic HTTPS and simpler configuration:
+Caddy provides automatic HTTPS and simpler configuration. `--tls` uses Caddy's internal CA:
 
 ```caddyfile
-# proxy/caddy/sites/my-app.conf
+# proxy/caddy/sites/my-app.conf (HTTP)
+my-app.test:80 {
+    reverse_proxy my-app:8000
+}
+
+# proxy/caddy/sites/my-app.conf (HTTPS via --tls)
 my-app.test {
+    tls internal
     reverse_proxy my-app:8000
 }
 ```
+
+In FPM mode the backend port is fixed at `9000` (`php_fastcgi my-app:9000`); reverse proxy mode uses `my-app:8000`.
+
+Caddy's `--tls` certificates are signed by its internal CA and stored in the `caddy_data` volume. To avoid browser warnings, export and trust `root.crt` from `/data/caddy/pki/authorities/local/root.crt` (e.g. `docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt`).
 
 ## Commands
 
@@ -428,12 +492,8 @@ Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so e
 
 | Command | Description |
 |---------|-------------|
-| `just add-laravel <name> <php> <mode> <server> [domain]` | Create Laravel app |
-| `just add-laravel-caddy <name> <php> <mode> [domain]` | Create with Caddy |
-| `just add-laravel-caddy-cli <name> <php> [domain]` | Create CLI app with Caddy |
-| `just add-laravel-caddy-fpm <name> <php> [domain]` | Create FPM app with Caddy |
-| `just add-laravel-traefik <name> <php> [domain]` | Create with Traefik |
-| `just add-host <domain> [service]` / `just remove-host <domain> [service]` | Manage hosts file entries |
+| `just install <service> [flags]` | Set up an existing Laravel repo (flags or interactive prompts) |
+| `just add <service...>` | Generate `compose.<service>.yml` from `stubs/services/<service>.stub` |
 | `just shell <service>` / `just bash <service>` | Access container shell (Sail-style, first arg is the Laravel service) |
 | `just artisan <service> <args...>` | Run Artisan commands (`just art`/`just a` aliases) |
 | `just composer <service> <args...>` | Run Composer |
@@ -459,14 +519,15 @@ just exec --dry-run my-app php -v
 
 ### Network & Cleanup
 
-Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Hosts management is available via `just add-host` / `just remove-host` (backed by `scripts/hosts/add.sh` / `scripts/hosts/remove.sh`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `compose-files`) were removed from `justfile` and can be re-added when needed.
+Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `add-host`, `remove-host`, `compose-files`) were removed from `justfile` and can be re-added when needed; see `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` for hosts management scripts.
 
 ### Examples
 
 #### Using Caddy (Recommended)
 ```bash
-# Create and start Laravel service with Caddy
-just add-laravel-caddy my-app 8.3 cli my-app.test
+# Set up and start Laravel service with Caddy
+just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
+just add mysql redis
 just up -d caddy my-app mysql redis
 
 # Access application
@@ -476,8 +537,12 @@ just up -d caddy my-app mysql redis
 
 #### Using Traefik
 ```bash
-# Create and start Laravel service with Traefik
-just add-laravel-traefik my-app 8.3 my-app.test
+# Set up and start Laravel service with Traefik (CLI only, HTTP)
+just install my-app --runtime=php --php=8.5 --mode=cli --server=traefik --domain=my-app.test
+# Or enable HTTPS with --tls (after generating a cert)
+# bash scripts/certs/generate.sh my-app.test --target traefik
+# just install my-app --runtime=php --php=8.5 --mode=cli --server=traefik --tls --domain=my-app.test
+just add mysql redis
 just up -d traefik my-app mysql redis
 
 # Access Traefik dashboard: http://traefik.test:8080
@@ -527,10 +592,10 @@ This site can't be reached
 
 **Solution 1:** Add to your hosts file (requires admin rights):
 
-Using the built-in command:
+Using the built-in hosts scripts (re-add `just add-host` if needed):
 ```bash
-just add-host my-app.test
-just add-host traefik.test
+bash scripts/hosts/add.sh my-app.test
+bash scripts/hosts/add.sh traefik.test
 ```
 
 Or manually edit hosts file:
