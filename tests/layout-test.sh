@@ -24,6 +24,8 @@ required_paths=(
   stubs/services/redis.stub
   stubs/proxy/caddy/reverse-proxy.conf.stub
   stubs/proxy/caddy/php-fpm.conf.stub
+  stubs/proxy/caddy/reverse-proxy-tls.conf.stub
+  stubs/proxy/caddy/php-fpm-tls.conf.stub
   stubs/proxy/traefik/reverse-proxy.yml.stub
   stubs/proxy/traefik/reverse-proxy-tls.yml.stub
   stubs/proxy/nginx/reverse-proxy.conf.stub
@@ -122,12 +124,24 @@ else
   fail "compose generator smoke test (domain=$domain)"
 fi
 
-(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-site.sh" demo demo.test 8000 stubs/proxy/caddy/reverse-proxy.conf.stub)
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-site.sh" demo demo.test stubs/proxy/caddy/reverse-proxy.conf.stub)
 if [ -f "$TMP_DIR/proxy/caddy/sites/demo.conf" ] \
-  && grep -q 'reverse_proxy demo:8000' "$TMP_DIR/proxy/caddy/sites/demo.conf"; then
-  pass "caddy generator smoke test"
+  && grep -q 'demo.test:80' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && grep -q 'reverse_proxy demo:8000' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && ! grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/demo.conf"; then
+  pass "caddy http generator smoke test"
 else
-  fail "caddy generator smoke test"
+  fail "caddy http generator smoke test"
+fi
+
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-site.sh" demo demo.test stubs/proxy/caddy/reverse-proxy-tls.conf.stub)
+if [ -f "$TMP_DIR/proxy/caddy/sites/demo.conf" ] \
+  && grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && grep -q 'reverse_proxy demo:8000' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && ! grep -q 'demo.test:80' "$TMP_DIR/proxy/caddy/sites/demo.conf"; then
+  pass "caddy tls generator smoke test"
+else
+  fail "caddy tls generator smoke test"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test 8000)

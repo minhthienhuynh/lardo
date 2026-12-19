@@ -137,7 +137,7 @@ case "$server" in
     echo "Config: proxy/nginx/sites/$SERVICE.conf"
     ;;
   *)
-    bash scripts/generate/caddy-site.sh "$SERVICE" "$DOMAIN" "$PORT" "$CADDY_STUB"
+    bash scripts/generate/caddy-site.sh "$SERVICE" "$DOMAIN" "$CADDY_STUB"
     echo "Config: proxy/caddy/sites/$SERVICE.conf"
     ;;
 esac
