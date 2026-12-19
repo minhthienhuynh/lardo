@@ -238,7 +238,8 @@ test_just_install_nginx_tls_with_flags() {
     && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && grep -q 'ssl_certificate     /etc/nginx/certs/myapp.test.crt;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
     && grep -q 'ssl_certificate_key /etc/nginx/certs/myapp.test.key;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
+    && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
     pass "$CASE: tls site and certs created"
   else
     fail "$CASE: expected nginx tls; output: $OUTPUT"
@@ -270,6 +271,25 @@ test_just_install_nginx_reuses_existing_cert() {
     pass "$CASE: existing cert preserved"
   else
     fail "$CASE: existing cert overwritten"
+  fi
+}
+
+test_just_install_nginx_multiple_sites_no_duplicate_map() {
+  CASE="just install two nginx apps does not duplicate upstream map in sites"
+  mkdir -p "$TMP_DIR/apps/myapp2"
+  touch "$TMP_DIR/apps/myapp2/artisan" "$TMP_DIR/apps/myapp2/composer.json"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp.test
+  assert_status 0
+  run_just_from "$TMP_DIR" install myapp2 --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp2.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && [ -f "$TMP_DIR/proxy/nginx/sites/myapp2.conf" ] \
+    && [ "$(grep -h 'map $http_upgrade' "$TMP_DIR"/proxy/nginx/sites/*.conf | wc -l)" -eq 0 ] \
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp2.conf"; then
+    pass "$CASE: both sites generated without duplicate map"
+  else
+    fail "$CASE: duplicate map or missing site; output: $OUTPUT"
   fi
 }
 
@@ -605,6 +625,7 @@ setup_tests=(
   test_just_install_nginx_tls_with_flags
   test_just_install_nginx_fpm_tls_with_flags
   test_just_install_nginx_reuses_existing_cert
+  test_just_install_nginx_multiple_sites_no_duplicate_map
   test_just_install_rejects_traefik_fpm
   test_just_install_uses_defaults
   test_just_install_lardo_interactive_never

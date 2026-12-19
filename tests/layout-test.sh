@@ -151,6 +151,7 @@ fi
 if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
   && grep -q 'listen 80;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
   && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
   && ! grep -q 'ssl_certificate' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
   pass "nginx http generator smoke test"
 else
@@ -161,10 +162,18 @@ fi
 if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
   && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
   && grep -q 'ssl_certificate     /etc/nginx/certs/demo.test.crt;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
-  && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
+  && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
   pass "nginx tls generator smoke test"
 else
   fail "nginx tls generator smoke test"
+fi
+
+if grep -q 'map $http_upgrade $connection_upgrade' "$REPO_ROOT/proxy/nginx/nginx.conf" \
+  && grep -q 'include /etc/nginx/sites-available/\*.conf;' "$REPO_ROOT/proxy/nginx/nginx.conf"; then
+  pass "nginx.conf defines connection_upgrade map once"
+else
+  fail "nginx.conf missing connection_upgrade map or sites include"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test 8000)
