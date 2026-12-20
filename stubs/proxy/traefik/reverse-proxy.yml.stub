@@ -1,11 +1,13 @@
 http:
   routers:
-    my-router:
+    {{SERVICE}}:
       rule: "Host(`{{DOMAIN}}`)"
-      service: my-service
+      service: {{SERVICE}}
+      entrypoints:
+        - web
 
   services:
-    my-service:
+    {{SERVICE}}:
       loadBalancer:
         servers:
           - url: "http://{{SERVICE}}:8000"
