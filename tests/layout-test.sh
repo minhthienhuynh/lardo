@@ -26,6 +26,12 @@ required_paths=(
   stubs/proxy/caddy/fpm.conf.stub
   stubs/proxy/traefik/reverse-proxy.yml.stub
   scripts/docker-compose.sh
+  scripts/lib/wrap-stub.sh
+  scripts/lib/render-template.sh
+  scripts/lib/validate.sh
+  scripts/lib/prompt.sh
+  scripts/generate/app-compose.sh
+  scripts/generate/service-compose.sh
   scripts/generate/compose-from-stub.sh
   scripts/generate/caddy-site.sh
   scripts/generate/traefik-config.sh
@@ -96,7 +102,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 cp -R "$REPO_ROOT/stubs" "$TMP_DIR/stubs"
 mkdir -p "$TMP_DIR/proxy"
 
-domain=$(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/compose-from-stub.sh" demo 8.3 cli demo.test)
+domain=$(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/app-compose.sh" demo php laravel.cli 8.3 demo.test)
 if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
   && grep -q 'context: ./runtimes/php' "$TMP_DIR/compose.demo.yml"; then
   pass "compose generator smoke test"

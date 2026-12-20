@@ -22,6 +22,7 @@ help:
       just --list                       List all recipes
 
     Lardo
+      add <service...>                  Generate compose.<service>.yml from stubs/services
       add-laravel <service> <php-version> <mode> <server> [domain]
       add-laravel-caddy <service> <php-version> [cli|fpm] [domain]
       add-laravel-caddy-cli <service> <php-version> [domain]
@@ -73,6 +74,10 @@ help:
 
     More: just --list
     EOF
+
+# Generate compose.<service>.yml from stubs/services/<service>.stub
+add *services:
+    @bash scripts/generate/service-compose.sh "$@"
 
 # Add domain to hosts file
 add-host domain service="":
