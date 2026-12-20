@@ -3,7 +3,11 @@ set -euo pipefail
 
 SERVICE="$1"
 DOMAIN="$2"
+STUB="${3:-stubs/proxy/traefik/reverse-proxy.yml.stub}"
 
-mkdir -p "proxy/traefik/dynamic"
-sed -e "s/{{SERVICE}}/$SERVICE/g" \
-    -e "s/{{DOMAIN}}/$DOMAIN/g" "stubs/proxy/traefik/reverse-proxy.yml.stub" > "proxy/traefik/dynamic/$SERVICE.yml"
+dir="$(dirname "$0")"
+# shellcheck source=scripts/lib/render-template.sh
+. "$dir/../lib/render-template.sh"
+
+render_template "$STUB" "proxy/traefik/dynamic/$SERVICE.yml" \
+  "SERVICE=$SERVICE" "DOMAIN=$DOMAIN"

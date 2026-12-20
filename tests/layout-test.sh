@@ -15,6 +15,7 @@ required_paths=(
   runtimes/sail/8.x/Dockerfile
   proxy/caddy/Caddyfile
   proxy/nginx/nginx.conf
+  proxy/nginx/sites/00-upgrade-map.conf
   proxy/traefik/dynamic/conf.yml.example
   stubs/compose.stub
   stubs/apps/php/laravel.cli.stub
@@ -22,8 +23,10 @@ required_paths=(
   stubs/apps/php/laravel.sail.stub
   stubs/services/mysql.stub
   stubs/services/redis.stub
-  stubs/proxy/caddy/cli.conf.stub
-  stubs/proxy/caddy/fpm.conf.stub
+  stubs/proxy/caddy/reverse-proxy.conf.stub
+  stubs/proxy/caddy/php-fpm.conf.stub
+  stubs/proxy/nginx/reverse-proxy.conf.stub
+  stubs/proxy/nginx/php-fpm.conf.stub
   stubs/proxy/traefik/reverse-proxy.yml.stub
   scripts/docker-compose.sh
   scripts/lib/wrap-stub.sh
@@ -33,8 +36,9 @@ required_paths=(
   scripts/generate/app-compose.sh
   scripts/generate/service-compose.sh
   scripts/generate/compose-from-stub.sh
-  scripts/generate/caddy-site.sh
+  scripts/generate/caddy-config.sh
   scripts/generate/traefik-config.sh
+  scripts/generate/nginx-config.sh
   scripts/generate/laravel-caddy-service.sh
   scripts/generate/laravel-traefik-service.sh
   scripts/hosts/add.sh
@@ -63,6 +67,9 @@ removed_paths=(
   stubs/traefik.conf.stub
   scripts/_gen-compose.sh
   scripts/gen-caddy-site.sh
+  scripts/generate/caddy-site.sh
+  stubs/proxy/caddy/cli.conf.stub
+  stubs/proxy/caddy/fpm.conf.stub
   scripts/gen-traefik-config.sh
   scripts/gen-laravel-caddy-service.sh
   scripts/gen-laravel-traefik-service.sh
@@ -88,7 +95,7 @@ while IFS= read -r script; do
   fi
 done < <(find "$REPO_ROOT/scripts" -type f -name '*.sh' | sort)
 
-stale_refs=$(grep -RInE 'scripts/(_gen-compose|gen-caddy-site|gen-traefik-config|gen-laravel-caddy-service|gen-laravel-traefik-service|add-to-hosts|remove-from-hosts|log)\.sh|stubs/(laravel\.|caddy_|traefik\.conf\.stub)' \
+stale_refs=$(grep -RInE 'scripts/(_gen-compose|gen-caddy-site|gen-traefik-config|gen-laravel-caddy-service|gen-laravel-traefik-service|add-to-hosts|remove-from-hosts|log)\.sh|stubs/(laravel\.|caddy_|traefik\.conf\.stub)|stubs/proxy/caddy/(cli|fpm)\.conf\.stub' \
   "$REPO_ROOT/justfile" "$REPO_ROOT/README.md" "$REPO_ROOT/CLAUDE.md" \
   "$REPO_ROOT"/compose.*.yml "$REPO_ROOT/scripts" "$REPO_ROOT/stubs" 2>/dev/null || true)
 if [ -z "$stale_refs" ]; then
@@ -110,17 +117,40 @@ else
   fail "compose generator smoke test (domain=$domain)"
 fi
 
-(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-site.sh" demo demo.test cli)
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-config.sh" demo demo.test stubs/proxy/caddy/reverse-proxy.conf.stub)
 if [ -f "$TMP_DIR/proxy/caddy/sites/demo.conf" ] \
-  && grep -q 'reverse_proxy demo:8000' "$TMP_DIR/proxy/caddy/sites/demo.conf"; then
-  pass "caddy generator smoke test"
+  && grep -q 'demo.test:80' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && grep -q 'reverse_proxy demo:8000' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && ! grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/demo.conf"; then
+  pass "caddy http generator smoke test"
 else
-  fail "caddy generator smoke test"
+  fail "caddy http generator smoke test"
 fi
 
-(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test)
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/nginx-config.sh" demo demo.test stubs/proxy/nginx/reverse-proxy.conf.stub)
+if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
+  && grep -q 'listen 80;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q '{{PORT}}' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q 'ssl_certificate' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
+  pass "nginx http generator smoke test"
+else
+  fail "nginx http generator smoke test"
+fi
+
+if grep -q 'map $http_upgrade $connection_upgrade' "$REPO_ROOT/proxy/nginx/sites/00-upgrade-map.conf"; then
+  pass "nginx sites dir defines connection_upgrade map once"
+else
+  fail "nginx sites dir missing connection_upgrade map"
+fi
+
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test stubs/proxy/traefik/reverse-proxy.yml.stub)
 if [ -f "$TMP_DIR/proxy/traefik/dynamic/demo.yml" ] \
-  && grep -q 'Host(`demo.test`)' "$TMP_DIR/proxy/traefik/dynamic/demo.yml"; then
+  && grep -q 'Host(`demo.test`)' "$TMP_DIR/proxy/traefik/dynamic/demo.yml" \
+  && grep -q '        - web' "$TMP_DIR/proxy/traefik/dynamic/demo.yml" \
+  && grep -q 'url: "http://demo:8000"' "$TMP_DIR/proxy/traefik/dynamic/demo.yml" \
+  && ! grep -q '{{PORT}}' "$TMP_DIR/proxy/traefik/dynamic/demo.yml"; then
   pass "traefik generator smoke test"
 else
   fail "traefik generator smoke test"
