@@ -35,12 +35,12 @@ required_paths=(
   scripts/lib/prompt.sh
   scripts/generate/app-compose.sh
   scripts/generate/service-compose.sh
-  scripts/generate/compose-from-stub.sh
   scripts/generate/caddy-config.sh
   scripts/generate/traefik-config.sh
   scripts/generate/nginx-config.sh
-  scripts/generate/laravel-caddy-service.sh
-  scripts/generate/laravel-traefik-service.sh
+  scripts/lib/install-common.sh
+  scripts/install.sh
+  scripts/install/php.sh
   scripts/hosts/add.sh
   scripts/hosts/remove.sh
 )
@@ -68,6 +68,9 @@ removed_paths=(
   scripts/_gen-compose.sh
   scripts/gen-caddy-site.sh
   scripts/generate/caddy-site.sh
+  scripts/generate/compose-from-stub.sh
+  scripts/generate/laravel-caddy-service.sh
+  scripts/generate/laravel-traefik-service.sh
   stubs/proxy/caddy/cli.conf.stub
   stubs/proxy/caddy/fpm.conf.stub
   scripts/gen-traefik-config.sh
