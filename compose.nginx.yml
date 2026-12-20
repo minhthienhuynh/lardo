@@ -2,7 +2,7 @@ services:
   nginx:
     image: 'nginx:alpine'
     ports:
-      - '${APP_PORT:-80}:80'
+      - '${HTTP_PORT:-80}:80'
     volumes:
       - '$PWD/proxy/nginx/sites:/etc/nginx/sites-available'
       - '$PWD/proxy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro'

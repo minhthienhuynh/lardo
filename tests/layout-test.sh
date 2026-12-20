@@ -136,6 +136,8 @@ if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
   && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
   && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
   && ! grep -q '{{PORT}}' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -qE '^[[:space:]]*access_log[[:space:]]+off;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -qE '^[[:space:]]*error_log[[:space:]]' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
   && ! grep -q 'ssl_certificate' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
   pass "nginx http generator smoke test"
 else
@@ -146,6 +148,13 @@ if grep -q 'map $http_upgrade $connection_upgrade' "$REPO_ROOT/proxy/nginx/sites
   pass "nginx sites dir defines connection_upgrade map once"
 else
   fail "nginx sites dir missing connection_upgrade map"
+fi
+
+if grep -Fq '${HTTP_PORT:-80}:80' "$REPO_ROOT/compose.nginx.yml" \
+  && ! grep -Fq 'logs/nginx' "$REPO_ROOT/compose.nginx.yml"; then
+  pass "nginx compose publishes HTTP_PORT and has no host log mount"
+else
+  fail "nginx compose must publish HTTP_PORT and not mount logs/nginx"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test stubs/proxy/traefik/reverse-proxy.yml.stub)
