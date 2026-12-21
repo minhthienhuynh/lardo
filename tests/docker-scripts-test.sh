@@ -12,6 +12,7 @@ new_fixture() {
   TMP_DIR="$(mktemp -d)"
   mkdir -p "$TMP_DIR/scripts" "$TMP_DIR/bin"
   cp "$REPO_ROOT/scripts/docker-compose.sh" "$TMP_DIR/scripts/"
+  cp -R "$REPO_ROOT/scripts/lib" "$TMP_DIR/scripts/"
   cp "$REPO_ROOT/justfile" "$TMP_DIR/"
   for dist in justfile.compose.dist justfile.sail.dist; do
     if [ -f "$REPO_ROOT/$dist" ]; then
@@ -218,7 +219,7 @@ test_just_shell_and_root_shell_fall_back_to_sh() {
 }
 
 test_just_removed_helpers_are_gone() {
-  local names=(build-up dce dc status network clean reset stop-all restart-all compose-files manage-containers)
+  local names=(build-up dce dc status network clean reset stop-all restart-all add-host remove-host compose-files manage-containers)
   local name
   for name in "${names[@]}"; do
     if (cd "$TMP_DIR" && just --justfile "$TMP_DIR/justfile" --show "$name" >/dev/null 2>&1); then
@@ -564,7 +565,6 @@ test_just_help_lists_command_surface() {
     shell root-shell share open docker-compose
     "(art, a)" "(bash)" "(root-bash)"
     "just docker-compose run"
-    "add-host" "remove-host"
   )
   local item
   for item in "${expected[@]}"; do

@@ -1,0 +1,14 @@
+http:
+  routers:
+    {{SERVICE}}:
+      rule: "Host(`{{DOMAIN}}`)"
+      service: {{SERVICE}}
+      entrypoints:
+        - websecure
+      tls: true
+
+  services:
+    {{SERVICE}}:
+      loadBalancer:
+        servers:
+          - url: "http://{{SERVICE}}:8000"

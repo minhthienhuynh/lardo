@@ -1,6 +1,0 @@
-laravel.test:80 {
-    root * /var/www/laravel/public
-    encode gzip zstd
-    php_fastcgi laravel:9000
-    file_server
-}

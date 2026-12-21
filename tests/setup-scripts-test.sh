@@ -186,6 +186,168 @@ test_just_install_traefik_cli_with_flags() {
   fi
 }
 
+test_just_install_traefik_tls_with_flags() {
+  CASE="just install with traefik + --tls uses websecure and generates cert"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.2 --mode=cli --server=traefik --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" ] \
+    && grep -q '        - websecure' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && grep -q 'tls: true' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && [ -f "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] \
+    && [ -f "$TMP_DIR/proxy/traefik/certs/myapp.test.key" ] \
+    && grep -q 'certFile: /certs/myapp.test.crt' "$TMP_DIR/proxy/traefik/dynamic/tls.yml"; then
+    pass "$CASE: tls router and cert created"
+  else
+    fail "$CASE: expected websecure + tls + cert; output: $OUTPUT"
+  fi
+}
+
+test_just_install_traefik_tls_rewrites_tls_yml_for_existing_cert() {
+  CASE="just install with traefik + --tls rewrites tls.yml for existing cert"
+  mkdir -p "$TMP_DIR/proxy/traefik/certs"
+  printf 'existing cert\n' > "$TMP_DIR/proxy/traefik/certs/myapp.test.crt"
+  printf 'existing key\n' > "$TMP_DIR/proxy/traefik/certs/myapp.test.key"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.2 --mode=cli --server=traefik --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/traefik/dynamic/tls.yml" ] \
+    && grep -q 'certFile: /certs/myapp.test.crt' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && [ "$(cat "$TMP_DIR/proxy/traefik/certs/myapp.test.crt")" = "existing cert" ]; then
+    pass "$CASE: tls.yml rewritten and cert preserved"
+  else
+    fail "$CASE: expected tls.yml for existing cert; output: $OUTPUT"
+  fi
+}
+
+test_just_install_traefik_tls_no_cert() {
+  CASE="just install with traefik + --tls --no-cert skips cert generation"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.2 --mode=cli --server=traefik --tls --no-cert --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" ] \
+    && grep -q '        - websecure' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && grep -q 'tls: true' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && [ ! -f "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] \
+    && [ ! -f "$TMP_DIR/proxy/traefik/dynamic/tls.yml" ]; then
+    pass "$CASE: default cert used, no files generated"
+  else
+    fail "$CASE: expected no cert generated; output: $OUTPUT"
+  fi
+}
+
+test_just_install_no_cert_validation() {
+  CASE="just install --no-cert requires --tls"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --server=traefik --no-cert --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert requires --tls'; then
+    pass "$CASE: rejected without --tls"
+  else
+    fail "$CASE: expected rejection; status=$STATUS output: $OUTPUT"
+  fi
+
+  CASE="just install --no-cert rejects non-traefik servers"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --server=caddy --tls --no-cert --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert is only supported with --server=traefik'; then
+    pass "$CASE: rejected for caddy"
+  else
+    fail "$CASE: expected rejection; status=$STATUS output: $OUTPUT"
+  fi
+}
+
+test_just_install_caddy_tls_with_flags() {
+  CASE="just install with caddy + --tls uses internal CA"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.3 --mode=cli --server=caddy --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/caddy/sites/myapp.conf" ] \
+    && grep -q '^myapp.test {' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && ! grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf"; then
+    pass "$CASE: tls site created"
+  else
+    fail "$CASE: expected tls internal; output: $OUTPUT"
+  fi
+}
+
+test_just_install_caddy_fpm_tls_with_flags() {
+  CASE="just install with caddy fpm + --tls keeps php_fastcgi on 9000"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=fpm --server=caddy --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/caddy/sites/myapp.conf" ] \
+    && grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'php_fastcgi myapp:9000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && ! grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf"; then
+    pass "$CASE: fpm tls site created"
+  else
+    fail "$CASE: expected fpm tls; output: $OUTPUT"
+  fi
+}
+
+test_just_install_nginx_tls_with_flags() {
+  CASE="just install with nginx + --tls generates certs and tls site"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && [ -f "$TMP_DIR/proxy/nginx/certs/myapp.test.crt" ] \
+    && [ -f "$TMP_DIR/proxy/nginx/certs/myapp.test.key" ] \
+    && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'ssl_certificate     /etc/nginx/certs/myapp.test.crt;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'ssl_certificate_key /etc/nginx/certs/myapp.test.key;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: tls site and certs created"
+  else
+    fail "$CASE: expected nginx tls; output: $OUTPUT"
+  fi
+}
+
+test_just_install_nginx_fpm_tls_with_flags() {
+  CASE="just install with nginx fpm + --tls keeps fastcgi_pass on 9000"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=fpm --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -q 'fastcgi_pass myapp:9000;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: fpm tls site created"
+  else
+    fail "$CASE: expected nginx fpm tls; output: $OUTPUT"
+  fi
+}
+
+test_just_install_nginx_reuses_existing_cert() {
+  CASE="just install with nginx + --tls keeps existing cert"
+  mkdir -p "$TMP_DIR/proxy/nginx/certs"
+  printf 'existing cert\n' > "$TMP_DIR/proxy/nginx/certs/myapp.test.crt"
+  printf 'existing key\n' > "$TMP_DIR/proxy/nginx/certs/myapp.test.key"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.crt")" = "existing cert" ] \
+    && [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.key")" = "existing key" ] \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: existing cert preserved"
+  else
+    fail "$CASE: existing cert overwritten"
+  fi
+}
+
+test_just_install_nginx_multiple_sites_no_duplicate_map() {
+  CASE="just install two nginx apps does not duplicate upstream map in sites"
+  mkdir -p "$TMP_DIR/apps/myapp2"
+  touch "$TMP_DIR/apps/myapp2/artisan" "$TMP_DIR/apps/myapp2/composer.json"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp.test
+  assert_status 0
+  run_just_from "$TMP_DIR" install myapp2 --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp2.test
+  assert_status 0
+  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && [ -f "$TMP_DIR/proxy/nginx/sites/myapp2.conf" ] \
+    && [ "$(grep -h 'map $http_upgrade' "$TMP_DIR"/proxy/nginx/sites/*.conf | wc -l)" -eq 0 ] \
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp2.conf"; then
+    pass "$CASE: both sites generated without duplicate map"
+  else
+    fail "$CASE: duplicate map or missing site; output: $OUTPUT"
+  fi
+}
+
 test_just_install_nginx_cli_with_flags() {
   CASE="just install with nginx/cli flags"
   run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp.test
@@ -361,7 +523,7 @@ test_just_install_missing_composer_json() {
 test_just_install_refuses_existing_compose() {
   CASE="just install refuses to overwrite existing compose"
   printf 'keep me\n' > "$TMP_DIR/compose.myapp.yml"
-  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.3 --mode=cli --server=caddy --domain=myapp.test
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=caddy --domain=myapp.test
   if [ "$STATUS" -ne 0 ] && [ "$(cat "$TMP_DIR/compose.myapp.yml")" = "keep me" ]; then
     pass "$CASE: existing compose preserved"
   else
@@ -404,14 +566,16 @@ test_just_install_refuses_existing_proxy_config_without_force() {
 }
 
 test_just_install_force_overwrites_nginx_and_traefik() {
-  CASE="just install --force overwrites nginx site config"
-  mkdir -p "$TMP_DIR/proxy/nginx/sites"
+  CASE="just install --force overwrites nginx site config and keeps certs"
+  mkdir -p "$TMP_DIR/proxy/nginx/sites" "$TMP_DIR/proxy/nginx/certs"
   printf 'keep nginx\n' > "$TMP_DIR/proxy/nginx/sites/myapp.conf"
-  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp.test --force
+  printf 'existing cert\n' > "$TMP_DIR/proxy/nginx/certs/myapp.test.crt"
+  printf 'existing key\n' > "$TMP_DIR/proxy/nginx/certs/myapp.test.key"
+  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --tls --domain=myapp.test --force
   assert_status 0
-  if grep -q 'listen 80;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && grep -q 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf"; then
-    pass "$CASE: nginx config replaced"
+  if grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ "$(cat "$TMP_DIR/proxy/nginx/certs/myapp.test.crt")" = "existing cert" ]; then
+    pass "$CASE: nginx config replaced and cert preserved"
   else
     fail "$CASE: expected nginx config replaced; output: $OUTPUT"
   fi
@@ -445,6 +609,30 @@ test_just_install_invalid_options() {
     fi
   done
   pass "$CASE: all invalid options rejected"
+}
+
+test_just_install_rejects_nginx_runtime() {
+  CASE="just install rejects --runtime=nginx"
+  run_just_from "$TMP_DIR" install myapp --runtime=nginx --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q "runtime 'nginx' is not supported"; then
+    pass "$CASE: rejected"
+  else
+    fail "$CASE: expected unsupported runtime error; status=$STATUS output: $OUTPUT"
+  fi
+}
+
+test_just_install_help() {
+  CASE="just install --help prints usage"
+  run_just_from "$TMP_DIR" install --help
+  if [ "$STATUS" -eq 0 ] && printf '%s\n' "$OUTPUT" | grep -q 'Usage: just install' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--force' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--tls' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: help printed"
+  else
+    fail "$CASE: expected help; status=$STATUS output: $OUTPUT"
+  fi
 }
 
 test_just_install_rejects_bad_domain() {
@@ -521,45 +709,119 @@ EOF
   unset FAKE_RUNTIME_ARGS_FILE
 }
 
-test_just_install_rejects_nginx_runtime() {
-  CASE="just install rejects --runtime=nginx"
-  run_just_from "$TMP_DIR" install myapp --runtime=nginx --domain=myapp.test
-  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q "runtime 'nginx' is not supported"; then
-    pass "$CASE: rejected"
+test_cert_generate_traefik_tls_config() {
+  CASE="cert generate writes traefik tls config"
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" myapp.test --target traefik --force >/dev/null 2>&1)
+  if [ -f "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] && [ -f "$TMP_DIR/proxy/traefik/certs/myapp.test.key" ] \
+    && grep -q 'certFile: /certs/myapp.test.crt' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && grep -q 'keyFile: /certs/myapp.test.key' "$TMP_DIR/proxy/traefik/dynamic/tls.yml"; then
+    pass "$CASE: cert and tls.yml created"
   else
-    fail "$CASE: expected unsupported runtime error; status=$STATUS output: $OUTPUT"
+    fail "$CASE: missing cert or tls.yml"
   fi
 }
 
-test_just_install_help() {
-  CASE="just install --help prints usage"
-  run_just_from "$TMP_DIR" install --help
-  if [ "$STATUS" -eq 0 ] && printf '%s\n' "$OUTPUT" | grep -q 'Usage: just install' \
-    && printf '%s\n' "$OUTPUT" | grep -q -- '--force' \
-    && ! printf '%s\n' "$OUTPUT" | grep -q -- '--tls' \
-    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
-    pass "$CASE: help printed"
+test_cert_generate_custom_out_skips_traefik_tls_yml() {
+  CASE="cert generate with custom --out skips traefik tls.yml"
+  local tmp
+  tmp="$(mktemp -d)"
+  set +e
+  OUTPUT="$(cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" custom.test --target traefik --out "$tmp/certs" --force 2>&1)"
+  STATUS=$?
+  set -e
+  if [ "$STATUS" -eq 0 ] \
+    && [ -f "$tmp/certs/custom.test.crt" ] && [ -f "$tmp/certs/custom.test.key" ] \
+    && [ ! -f "$TMP_DIR/proxy/traefik/dynamic/tls.yml" ] \
+    && printf '%s\n' "$OUTPUT" | grep -qF 'skipping tls.yml'; then
+    pass "$CASE: tls.yml untouched"
   else
-    fail "$CASE: expected help; status=$STATUS output: $OUTPUT"
+    fail "$CASE: status=$STATUS output=$OUTPUT"
+  fi
+  rm -rf "$tmp"
+}
+
+test_cert_remove_removes_files_and_updates_tls() {
+  CASE="cert remove deletes nginx and traefik certs and updates tls.yml"
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" myapp.test --target both >/dev/null 2>&1)
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" other.test --target traefik >/dev/null 2>&1)
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/remove.sh" myapp.test --target both >/dev/null 2>&1)
+  if [ ! -f "$TMP_DIR/proxy/nginx/certs/myapp.test.crt" ] \
+    && [ ! -f "$TMP_DIR/proxy/nginx/certs/myapp.test.key" ] \
+    && [ ! -f "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] \
+    && [ -f "$TMP_DIR/proxy/traefik/certs/other.test.crt" ] \
+    && grep -q 'certFile: /certs/other.test.crt' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && ! grep -q 'myapp.test' "$TMP_DIR/proxy/traefik/dynamic/tls.yml"; then
+    pass "$CASE: removed and tls.yml updated"
+  else
+    fail "$CASE: remove failed"
   fi
 }
 
-test_just_install_nginx_multiple_sites_no_duplicate_map() {
-  CASE="just install two nginx apps does not duplicate upstream map in sites"
-  mkdir -p "$TMP_DIR/apps/myapp2"
-  touch "$TMP_DIR/apps/myapp2/artisan" "$TMP_DIR/apps/myapp2/composer.json"
-  run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp.test
-  assert_status 0
-  run_just_from "$TMP_DIR" install myapp2 --runtime=php --php=8.5 --mode=cli --server=nginx --domain=myapp2.test
-  assert_status 0
-  if [ -f "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
-    && [ -f "$TMP_DIR/proxy/nginx/sites/myapp2.conf" ] \
-    && [ "$(grep -h 'map $http_upgrade' "$TMP_DIR"/proxy/nginx/sites/*.conf | wc -l)" -eq 0 ] \
-    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
-    && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/myapp2.conf"; then
-    pass "$CASE: both sites generated without duplicate map"
+test_cert_remove_both_same_out_dir_once() {
+  CASE="cert remove both with shared --out removes once"
+  local out
+  out="$TMP_DIR/shared-certs"
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" shared.test --target both --out "$out" >/dev/null 2>&1)
+  set +e
+  OUTPUT="$(cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/remove.sh" shared.test --target both --out "$out" 2>&1)"
+  STATUS=$?
+  set -e
+  local removals
+  removals="$(printf '%s\n' "$OUTPUT" | grep -c '^Removed ' || true)"
+  if [ "$STATUS" -eq 0 ] \
+    && [ ! -f "$out/shared.test.crt" ] && [ ! -f "$out/shared.test.key" ] \
+    && [ "$removals" -eq 1 ] \
+    && ! printf '%s\n' "$OUTPUT" | grep -q 'not found'; then
+    pass "$CASE: single removal"
   else
-    fail "$CASE: duplicate map or missing site; output: $OUTPUT"
+    fail "$CASE: status=$STATUS removals=$removals output=$OUTPUT"
+  fi
+}
+
+test_cert_remove_custom_out_skips_traefik_tls_yml() {
+  CASE="cert remove with custom --out skips traefik tls.yml"
+  local out
+  out="$TMP_DIR/custom-certs"
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" custom.test --target traefik >/dev/null 2>&1)
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" custom.test --target traefik --out "$out" --force >/dev/null 2>&1)
+  set +e
+  OUTPUT="$(cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/remove.sh" custom.test --target traefik --out "$out" 2>&1)"
+  STATUS=$?
+  set -e
+  if [ "$STATUS" -eq 0 ] \
+    && [ ! -f "$out/custom.test.crt" ] && [ ! -f "$out/custom.test.key" ] \
+    && grep -q 'certFile: /certs/custom.test.crt' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && printf '%s\n' "$OUTPUT" | grep -qF 'skipping tls.yml'; then
+    pass "$CASE: tls.yml untouched"
+  else
+    fail "$CASE: status=$STATUS output=$OUTPUT"
+  fi
+}
+
+test_cert_remove_missing_exits_zero() {
+  CASE="cert remove missing domain exits 0"
+  set +e
+  OUTPUT="$(cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/remove.sh" missing.test --target nginx 2>&1)"
+  STATUS=$?
+  set -e
+  if [ "$STATUS" -eq 0 ] && printf '%s\n' "$OUTPUT" | grep -q 'not found'; then
+    pass "$CASE: idempotent"
+  else
+    fail "$CASE: status=$STATUS output=$OUTPUT"
+  fi
+}
+
+test_cert_remove_last_traefik_keeps_empty_tls_yml() {
+  CASE="cert remove last traefik cert keeps empty tls.yml"
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/create.sh" only.test --target traefik >/dev/null 2>&1)
+  (cd "$TMP_DIR" && bash "$TMP_DIR/scripts/certs/remove.sh" only.test --target traefik >/dev/null 2>&1)
+  if [ -f "$TMP_DIR/proxy/traefik/dynamic/tls.yml" ] \
+    && grep -q '^tls:$' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && grep -q '^  certificates:$' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && ! grep -q 'certFile' "$TMP_DIR/proxy/traefik/dynamic/tls.yml"; then
+    pass "$CASE: tls.yml kept empty"
+  else
+    fail "$CASE: tls.yml wrong"
   fi
 }
 
@@ -575,25 +837,6 @@ test_add_laravel_recipes_removed() {
   pass "$CASE: removed"
 }
 
-test_just_install_rejects_tls_options() {
-  CASE="just install rejects TLS options as unknown"
-  local args
-  for args in "--tls" "--tls --no-cert" "--no-cert"; do
-    rm -f "$TMP_DIR/compose.myapp.yml"
-    rm -rf "$TMP_DIR/proxy"
-    # shellcheck disable=SC2086
-    run_just_from "$TMP_DIR" install myapp --runtime=php --php=8.5 --mode=cli --server=caddy --domain=myapp.test $args
-    if [ "$STATUS" -eq 0 ] \
-      || [ -e "$TMP_DIR/compose.myapp.yml" ] \
-      || [ -e "$TMP_DIR/proxy/caddy/sites/myapp.conf" ]; then
-      fail "$CASE: accepted or created artifacts for: $args; status=$STATUS output: $OUTPUT"
-      return
-    fi
-  done
-  pass "$CASE: all TLS options rejected with no artifacts"
-}
-
-
 setup_tests=(
   test_just_add_creates_compose_from_service_stub
   test_just_add_creates_multiple_services
@@ -604,8 +847,17 @@ setup_tests=(
   test_just_add_rejects_invalid_name
   test_just_install_caddy_cli_with_flags
   test_just_install_traefik_cli_with_flags
+  test_just_install_traefik_tls_with_flags
+  test_just_install_traefik_tls_rewrites_tls_yml_for_existing_cert
+  test_just_install_traefik_tls_no_cert
+  test_just_install_no_cert_validation
+  test_just_install_caddy_tls_with_flags
+  test_just_install_caddy_fpm_tls_with_flags
   test_just_install_nginx_cli_with_flags
   test_just_install_nginx_fpm_with_flags
+  test_just_install_nginx_tls_with_flags
+  test_just_install_nginx_fpm_tls_with_flags
+  test_just_install_nginx_reuses_existing_cert
   test_just_install_nginx_multiple_sites_no_duplicate_map
   test_just_install_rejects_traefik_fpm
   test_just_install_uses_defaults
@@ -622,12 +874,18 @@ setup_tests=(
   test_just_install_refuses_existing_proxy_config_without_force
   test_just_install_force_overwrites_nginx_and_traefik
   test_just_install_invalid_options
-  test_just_install_rejects_tls_options
   test_just_install_rejects_bad_domain
   test_just_install_env_wildcard_override
   test_just_install_quoted_wildcard_in_env_file
   test_just_install_does_not_prompt_noninteractive_domain
   test_just_install_dispatches_to_runtime_script
+  test_cert_generate_traefik_tls_config
+  test_cert_generate_custom_out_skips_traefik_tls_yml
+  test_cert_remove_removes_files_and_updates_tls
+  test_cert_remove_both_same_out_dir_once
+  test_cert_remove_custom_out_skips_traefik_tls_yml
+  test_cert_remove_missing_exits_zero
+  test_cert_remove_last_traefik_keeps_empty_tls_yml
   test_just_install_rejects_nginx_runtime
   test_just_install_help
   test_add_laravel_recipes_removed

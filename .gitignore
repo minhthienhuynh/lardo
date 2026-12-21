@@ -5,5 +5,7 @@
 /logs
 /proxy/caddy/sites/*.conf
 /proxy/nginx/sites/*.conf
+/proxy/nginx/certs/*
+/proxy/traefik/certs/*
 /proxy/traefik/dynamic/*.yml
 compose.*.yml

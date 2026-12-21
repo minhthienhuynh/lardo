@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3
+    image: traefik:v3.8
     container_name: traefik
     restart: unless-stopped
     security_opt:
@@ -13,11 +13,10 @@ services:
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
-      - "${DASHBOARD_PORT:-8080}:8080"
 
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      # - $PWD/proxy/traefik/certs:/certs:ro
+      - $PWD/proxy/traefik/certs:/certs:ro
       - $PWD/proxy/traefik/dynamic:/dynamic:ro
 
     command:
@@ -26,8 +25,8 @@ services:
       # - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       # - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
       # - "--entrypoints.web.http.redirections.entrypoint.permanent=true"
-      # - "--entrypoints.websecure.address=:443"
-      # - "--entrypoints.websecure.http.tls=true"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.websecure.http.tls=true"
 
       # Attach static configuration files
       - "--providers.file.directory=/dynamic"
@@ -52,13 +51,13 @@ services:
       - "traefik.enable=true"
 
       # Dashboard router
-      - "traefik.http.routers.dashboard.rule=Host(`traefik.test`)"
-      - "traefik.http.routers.dashboard.entrypoints=web"
+      - "traefik.http.routers.dashboard.rule=Host(`dashboard.traefik.test`)"
+      - "traefik.http.routers.dashboard.entrypoints=websecure"
       - "traefik.http.routers.dashboard.service=api@internal"
-      - "traefik.http.routers.dashboard.tls=false"
+      - "traefik.http.routers.dashboard.tls=true"
 
       # Basic‑auth middleware
-      - "traefik.http.middlewares.dashboard-auth.basicauth.users=${DASHBOARD_AUTH_HASH}"
+      - "traefik.http.middlewares.dashboard-auth.basicauth.users=${TRAEFIK_DASHBOARD_AUTH_HASH}"
       - "traefik.http.routers.dashboard.middlewares=dashboard-auth@docker"
 
 networks:
