@@ -14,9 +14,8 @@ required_paths=(
   runtimes/sail/7.4/Dockerfile
   runtimes/sail/8.x/Dockerfile
   proxy/caddy/Caddyfile
-  proxy/nginx/nginx.conf
   proxy/nginx/sites/00-upgrade-map.conf
-  proxy/traefik/dynamic/conf.yml.example
+  proxy/traefik/dynamic/.gitkeep
   stubs/compose.stub
   stubs/apps/php/laravel.cli.stub
   stubs/apps/php/laravel.fpm.stub
@@ -25,24 +24,32 @@ required_paths=(
   stubs/services/redis.stub
   stubs/proxy/caddy/reverse-proxy.conf.stub
   stubs/proxy/caddy/php-fpm.conf.stub
+  stubs/proxy/caddy/reverse-proxy-tls.conf.stub
+  stubs/proxy/caddy/php-fpm-tls.conf.stub
+  stubs/proxy/traefik/reverse-proxy.yml.stub
+  stubs/proxy/traefik/reverse-proxy-tls.yml.stub
   stubs/proxy/nginx/reverse-proxy.conf.stub
   stubs/proxy/nginx/php-fpm.conf.stub
-  stubs/proxy/traefik/reverse-proxy.yml.stub
+  stubs/proxy/nginx/reverse-proxy-tls.conf.stub
+  stubs/proxy/nginx/php-fpm-tls.conf.stub
   scripts/docker-compose.sh
   scripts/lib/wrap-stub.sh
   scripts/lib/render-template.sh
   scripts/lib/validate.sh
-  scripts/lib/prompt.sh
   scripts/generate/app-compose.sh
   scripts/generate/service-compose.sh
   scripts/generate/caddy-config.sh
   scripts/generate/traefik-config.sh
   scripts/generate/nginx-config.sh
-  scripts/lib/install-common.sh
-  scripts/install.sh
-  scripts/install/php.sh
+  scripts/certs/create.sh
+  scripts/certs/remove.sh
   scripts/hosts/add.sh
   scripts/hosts/remove.sh
+  scripts/lib/prompt.sh
+  scripts/lib/install-common.sh
+  scripts/lib/tls-config.sh
+  scripts/install.sh
+  scripts/install/php.sh
 )
 
 for path in "${required_paths[@]}"; do
@@ -64,18 +71,29 @@ removed_paths=(
   stubs/laravel.sail.stub
   stubs/mysql.stub
   stubs/caddy_cli.conf.stub
+  stubs/caddy_fpm.conf.stub
+  stubs/proxy/caddy/cli.conf.stub
+  stubs/proxy/caddy/fpm.conf.stub
   stubs/traefik.conf.stub
+  proxy/nginx/nginx.conf
+  proxy/caddy/sites/laravel.conf.example
+  proxy/caddy/sites/reverse_proxy.conf.example
+  proxy/nginx/sites/laravel.conf.example
+  proxy/nginx/sites/octane.conf.example
+  proxy/traefik/dynamic/conf.yml.example
+  proxy/traefik/dynamic/minio.yml
   scripts/_gen-compose.sh
+  scripts/gen-caddy-config.sh
   scripts/gen-caddy-site.sh
+  scripts/gen-traefik-config.sh
+  scripts/gen-laravel-caddy-service.sh
+  scripts/gen-laravel-traefik-service.sh
   scripts/generate/caddy-site.sh
   scripts/generate/compose-from-stub.sh
   scripts/generate/laravel-caddy-service.sh
   scripts/generate/laravel-traefik-service.sh
-  stubs/proxy/caddy/cli.conf.stub
-  stubs/proxy/caddy/fpm.conf.stub
-  scripts/gen-traefik-config.sh
-  scripts/gen-laravel-caddy-service.sh
-  scripts/gen-laravel-traefik-service.sh
+  scripts/install-app.sh
+  scripts/install/nginx.sh
   scripts/add-to-hosts.sh
   scripts/remove-from-hosts.sh
   scripts/log.sh
@@ -98,7 +116,7 @@ while IFS= read -r script; do
   fi
 done < <(find "$REPO_ROOT/scripts" -type f -name '*.sh' | sort)
 
-stale_refs=$(grep -RInE 'scripts/(_gen-compose|gen-caddy-site|gen-traefik-config|gen-laravel-caddy-service|gen-laravel-traefik-service|add-to-hosts|remove-from-hosts|log)\.sh|scripts/generate/(compose-from-stub|laravel-caddy-service|laravel-traefik-service)\.sh|stubs/(laravel\.|caddy_|traefik\.conf\.stub)|stubs/proxy/caddy/(cli|fpm)\.conf\.stub' \
+stale_refs=$(grep -RInE 'scripts/(_gen-compose|gen-caddy-site|gen-traefik-config|gen-laravel-caddy-service|gen-laravel-traefik-service|add-to-hosts|remove-from-hosts|log|install-app)\.sh|scripts/generate/(compose-from-stub|laravel-caddy-service|laravel-traefik-service)\.sh|stubs/(laravel\.|caddy_|traefik\.conf\.stub)|stubs/proxy/caddy/(cli|fpm)\.conf\.stub' \
   "$REPO_ROOT/justfile" "$REPO_ROOT/README.md" "$REPO_ROOT/AGENTS.md" "$REPO_ROOT/CLAUDE.md" \
   "$REPO_ROOT"/compose.*.yml "$REPO_ROOT/scripts" "$REPO_ROOT/stubs" 2>/dev/null || true)
 if [ -z "$stale_refs" ]; then
@@ -130,6 +148,16 @@ else
   fail "caddy http generator smoke test"
 fi
 
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-config.sh" demo demo.test stubs/proxy/caddy/reverse-proxy-tls.conf.stub)
+if [ -f "$TMP_DIR/proxy/caddy/sites/demo.conf" ] \
+  && grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && grep -q 'reverse_proxy demo:8000' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
+  && ! grep -q 'demo.test:80' "$TMP_DIR/proxy/caddy/sites/demo.conf"; then
+  pass "caddy tls generator smoke test"
+else
+  fail "caddy tls generator smoke test"
+fi
+
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/nginx-config.sh" demo demo.test stubs/proxy/nginx/reverse-proxy.conf.stub)
 if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
   && grep -q 'listen 80;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
@@ -144,6 +172,19 @@ else
   fail "nginx http generator smoke test"
 fi
 
+(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/nginx-config.sh" demo demo.test stubs/proxy/nginx/reverse-proxy-tls.conf.stub)
+if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
+  && grep -q 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && grep -q 'ssl_certificate     /etc/nginx/certs/demo.test.crt;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && grep -q 'proxy_pass http://demo:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -q 'map $http_upgrade' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -qE '^[[:space:]]*access_log[[:space:]]+off;' "$TMP_DIR/proxy/nginx/sites/demo.conf" \
+  && ! grep -qE '^[[:space:]]*error_log[[:space:]]' "$TMP_DIR/proxy/nginx/sites/demo.conf"; then
+  pass "nginx tls generator smoke test"
+else
+  fail "nginx tls generator smoke test"
+fi
+
 if grep -q 'map $http_upgrade $connection_upgrade' "$REPO_ROOT/proxy/nginx/sites/00-upgrade-map.conf"; then
   pass "nginx sites dir defines connection_upgrade map once"
 else
@@ -151,10 +192,13 @@ else
 fi
 
 if grep -Fq '${HTTP_PORT:-80}:80' "$REPO_ROOT/compose.nginx.yml" \
-  && ! grep -Fq 'logs/nginx' "$REPO_ROOT/compose.nginx.yml"; then
-  pass "nginx compose publishes HTTP_PORT and has no host log mount"
+  && grep -Fq '${HTTPS_PORT:-443}:443' "$REPO_ROOT/compose.nginx.yml" \
+  && grep -Fq 'proxy/nginx/sites:/etc/nginx/conf.d' "$REPO_ROOT/compose.nginx.yml" \
+  && ! grep -Fq 'logs/nginx' "$REPO_ROOT/compose.nginx.yml" \
+  && ! grep -Fq 'proxy/nginx/nginx.conf' "$REPO_ROOT/compose.nginx.yml"; then
+  pass "nginx compose publishes HTTP_PORT/HTTPS_PORT, mounts conf.d, and has no host log mount"
 else
-  fail "nginx compose must publish HTTP_PORT and not mount logs/nginx"
+  fail "nginx compose must publish HTTP_PORT/HTTPS_PORT, mount conf.d, and not mount logs/nginx or nginx.conf"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/traefik-config.sh" demo demo.test stubs/proxy/traefik/reverse-proxy.yml.stub)
@@ -166,6 +210,38 @@ if [ -f "$TMP_DIR/proxy/traefik/dynamic/demo.yml" ] \
   pass "traefik generator smoke test"
 else
   fail "traefik generator smoke test"
+fi
+
+traefik_stub_diff=$(diff <(sed -e 's/- websecure/- web/' -e '/tls: true/d' "$REPO_ROOT/stubs/proxy/traefik/reverse-proxy-tls.yml.stub") \
+  "$REPO_ROOT/stubs/proxy/traefik/reverse-proxy.yml.stub" || true)
+if [ -z "$traefik_stub_diff" ]; then
+  pass "traefik http and tls stubs match except tls bits"
+else
+  fail "traefik stubs differ beyond tls: $traefik_stub_diff"
+fi
+
+caddy_stub_diff=$(diff <(sed -e '/^    tls internal$/d' -e 's/^{{DOMAIN}} {$/{{DOMAIN}}:80 {/' "$REPO_ROOT/stubs/proxy/caddy/reverse-proxy-tls.conf.stub") \
+  "$REPO_ROOT/stubs/proxy/caddy/reverse-proxy.conf.stub" || true)
+if [ -z "$caddy_stub_diff" ]; then
+  pass "caddy http and tls stubs match except tls bits"
+else
+  fail "caddy stubs differ beyond tls: $caddy_stub_diff"
+fi
+
+nginx_reverse_diff=$(diff <(sed -e '/listen 443 ssl;/d' -e '/listen \[::\]:443 ssl;/d' -e '/ssl_certificate/d' "$REPO_ROOT/stubs/proxy/nginx/reverse-proxy-tls.conf.stub") \
+  "$REPO_ROOT/stubs/proxy/nginx/reverse-proxy.conf.stub" || true)
+if [ -z "$nginx_reverse_diff" ]; then
+  pass "nginx reverse-proxy http and tls stubs match except tls bits"
+else
+  fail "nginx reverse-proxy stubs differ beyond tls: $nginx_reverse_diff"
+fi
+
+nginx_fpm_diff=$(diff <(sed -e '/listen 443 ssl;/d' -e '/listen \[::\]:443 ssl;/d' -e '/ssl_certificate/d' "$REPO_ROOT/stubs/proxy/nginx/php-fpm-tls.conf.stub") \
+  "$REPO_ROOT/stubs/proxy/nginx/php-fpm.conf.stub" || true)
+if [ -z "$nginx_fpm_diff" ]; then
+  pass "nginx php-fpm http and tls stubs match except tls bits"
+else
+  fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
 fi
 
 if [ "$FAIL" -gt 0 ]; then

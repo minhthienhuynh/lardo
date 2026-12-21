@@ -23,9 +23,8 @@ help:
 
     Lardo
       install <service> [--runtime=php] [--php=<ver>] [--mode=cli|fpm]
-                        [--server=caddy|traefik|nginx] [--force] [--domain=<domain>]
+                        [--server=caddy|traefik|nginx] [--tls] [--no-cert] [--force] [--domain=<domain>]
       add <service...>                  Generate compose.<service>.yml from stubs/services
-      add-host <domain> [service]       remove-host <domain> [service]
 
     Docker Compose — just <command> [args...]
       up  logs  down  stop  start  restart  pull  build
@@ -63,8 +62,9 @@ help:
       just install my-app
       just install my-app --force
       just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
-      just install my-app --server=traefik --mode=cli
-      just install my-app --server=nginx --mode=cli
+      just install my-app --server=traefik --mode=cli --tls
+      just install my-app --server=caddy --mode=cli --tls
+      just install my-app --server=nginx --mode=cli --tls
       just install my-app --mode=fpm --server=nginx
       just add mysql redis
       just up -d my-app mysql
@@ -85,11 +85,3 @@ add *services:
 # Set up an existing Laravel repo in Lardo (flags or interactive prompts)
 install *args:
     @bash scripts/install.sh "$@"
-
-# Add domain to hosts file
-add-host domain service="":
-    bash scripts/hosts/add.sh {{domain}} {{service}}
-
-# Remove domain from hosts file
-remove-host domain service="":
-    bash scripts/hosts/remove.sh {{domain}} {{service}}

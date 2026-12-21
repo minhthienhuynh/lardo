@@ -18,6 +18,8 @@ Set up an existing app repository in Lardo (generates compose, proxy config, hos
 Options:
   --runtime=php              Runtime (default: php)
   --server=caddy|traefik|nginx Reverse proxy (default: caddy)
+  --tls                      Enable HTTPS for Caddy (internal CA), Traefik, or Nginx (local cert)
+  --no-cert                  With --server=traefik --tls: use Traefik's default cert (skip cert generation)
   --force                    Overwrite existing compose and proxy config
   --domain=<domain>          Domain (default from WILDCARD_DOMAIN or <service>.test)
   -h, --help                 Show this help

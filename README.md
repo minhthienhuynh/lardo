@@ -59,7 +59,7 @@ Before you begin, ensure you have the following installed:
    just up -d caddy my-app
    ```
 
-   **Or with Traefik (CLI only, HTTP):**
+   **Or with Traefik:**
    ```bash
    just install my-app --php=8.5 --mode=cli --server=traefik
    just up -d traefik my-app
@@ -79,16 +79,16 @@ Before you begin, ensure you have the following installed:
 docker-env/             # Docker environment
 ├── proxy/              # Reverse proxy configs (caddy/, nginx/, traefik/)
 ├── runtimes/           # Runtime images (php/, sail/)
-├── scripts/            # Automation scripts (generate/, hosts/, install/, lib/)
+├── scripts/            # Automation scripts (certs/, generate/, hosts/, install/, lib/)
 ├── stubs/              # Templates (apps/php/, services/, proxy/)
 ├── .env                # Environment variables
 ├── justfile            # Task runner commands
 └── compose.*.yml       # Docker Compose service definitions
 
 www/                    # Your Laravel applications (same level as docker-env)
-├── blog/               # Laravel application
-├── api/                # Another Laravel application
-└── shop/               # Yet another Laravel application
+├── my-app/             # Laravel application
+├── my-api/             # Another Laravel application
+└── my-shop/            # Yet another Laravel application
 ```
 
 ### Environment Configuration
@@ -99,10 +99,9 @@ The `.env` file contains all the configuration options:
 # Proxy Ports
 HTTP_PORT=80
 HTTPS_PORT=443
-DASHBOARD_PORT=8080
 
-# Traefik Dashboard Authentication
-DASHBOARD_AUTH_HASH=admin:$2y$10$...
+# Traefik Dashboard Authentication (htpasswd hash; escape $ as $$)
+TRAEFIK_DASHBOARD_AUTH_HASH=
 
 # Database Credentials
 MYSQL_ROOT_PASSWORD=root
@@ -116,6 +115,10 @@ DATA_PATH_HOST=./data
 
 # Prompt for missing values in `just install`: auto (TTY only) | always | never
 LARDO_INTERACTIVE=auto
+
+# Container user/group IDs (use `id -u` / `id -g` on your host)
+WWWGROUP=1000
+WWWUSER=1000
 ```
 
 ## Services
@@ -125,7 +128,7 @@ LARDO_INTERACTIVE=auto
 This environment provides a comprehensive set of services through Docker Compose:
 
 #### Web Servers
-- **Caddy** - Modern web server (HTTP reverse proxy)
+- **Caddy** - Modern web server (HTTP by default, HTTPS via `--tls` with internal CA)
 - **Nginx** - High-performance web server
 - **Traefik** - Cloud-native reverse proxy
 
@@ -151,7 +154,7 @@ This environment provides a comprehensive set of services through Docker Compose
 
 #### Development Tools
 - **Mailpit** - Email testing tool
-- **MinIO** - S3-compatible object storage
+- **RustFS** - S3-compatible object storage
 - **Soketi** - WebSocket server
 
 ### Service Management
@@ -188,7 +191,7 @@ See the [Commands](#commands) section for the full Docker Compose and Laravel Sa
 
 ### Creating Applications
 
-`just install` configures an **existing** Laravel application at `${APP_CODE_PATH_HOST:-../www}/<service>` (default `../www/my-app`). It generates `compose.<service>.yml`, the proxy config, and adds a hosts entry. Run it with flags or interactively (missing values are prompted when stdin is a TTY; control with `LARDO_INTERACTIVE=auto|always|never`).
+`just install` configures an **existing** Laravel application at `${APP_CODE_PATH_HOST:-../www}/<service>` (for example `../www/my-app`). It generates `compose.<service>.yml`, the proxy config, and adds a hosts entry. Run it with flags or interactively (missing values are prompted when stdin is a TTY; control with `LARDO_INTERACTIVE=auto|always|never`).
 
 #### Method 1: Using Caddy (Recommended)
 
@@ -203,9 +206,14 @@ just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=m
 
 # FPM mode (PHP-FPM + Caddy)
 just install my-app --runtime=php --php=8.5 --mode=fpm --server=caddy --domain=my-app.test
+
+# HTTPS with Caddy internal CA
+just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --tls --domain=my-app.test
 ```
 
-`--force` re-runs setup and overwrites an existing `compose.<service>.yml` and proxy config:
+`--tls` works with both CLI and FPM modes; Caddy uses its internal CA to issue a certificate for the domain.
+
+`--force` re-runs setup and overwrites an existing `compose.<service>.yml` and proxy config (certs are kept unless missing):
 ```bash
 just install my-app --force
 ```
@@ -214,27 +222,46 @@ Without `--force`, install refuses if either `compose.<service>.yml` or the targ
 
 #### Method 2: Using Traefik
 
-Set up an existing Laravel application with Traefik (HTTP, CLI only):
+Set up an existing Laravel application with Traefik:
 
 ```bash
+# HTTP (default, no TLS; Traefik is CLI-only)
 just install my-app --server=traefik --mode=cli
+
+# HTTPS (generates a local cert when missing)
+just install my-app --server=traefik --mode=cli --tls
+
+# HTTPS using Traefik's default self-signed cert (skip cert generation)
+just install my-app --server=traefik --mode=cli --tls --no-cert
 ```
 
-Traefik is CLI-only (`--mode=fpm` is rejected with a clear error). `just install --server=traefik` writes dynamic file config `proxy/traefik/dynamic/<service>.yml` using the `web` (HTTP) entrypoint and fixed backend `my-app:8000`.
+Traefik mounts `proxy/traefik/certs` at `/certs` and loads TLS certificates from `proxy/traefik/dynamic/tls.yml`. `--tls` switches the app router to `websecure` (HTTPS on `HTTPS_PORT`) and auto-generates `proxy/traefik/certs/<domain>.crt`/`.key` via `scripts/certs/create.sh --target traefik` when missing (existing certs are preserved); `--no-cert` skips cert generation and uses Traefik's default cert. Without `--tls` the router uses `web` (HTTP on `HTTP_PORT`).
 
 #### Method 3: Using Nginx
 
-Set up an existing Laravel application with Nginx (HTTP):
+Set up an existing Laravel application with Nginx:
 
 ```bash
-# Reverse proxy (CLI mode)
+# HTTP (default)
 just install my-app --server=nginx
 
-# FPM mode
+# HTTPS (generates a local cert when missing)
+just install my-app --server=nginx --tls
+
+# FPM mode (HTTP or add --tls)
 just install my-app --mode=fpm --server=nginx
 ```
 
-Nginx keeps the custom `proxy/nginx/nginx.conf` (mounted read-only) which includes `/etc/nginx/sites-available/*.conf`; `proxy/nginx/sites` is mounted at `/etc/nginx/sites-available`. Generated HTTP sites listen on port 80 only. `proxy/nginx/sites/00-upgrade-map.conf` defines the shared `map $http_upgrade $connection_upgrade` once so generated sites don't duplicate it.
+`--tls` auto-generates `proxy/nginx/certs/<domain>.crt`/`.key` via `scripts/certs/create.sh` (mkcert when available, otherwise self-signed) when missing; existing certs are preserved.
+
+To remove a cert (e.g. when retiring an app), use `scripts/certs/remove.sh` (missing certs exit 0; for Traefik, `proxy/traefik/dynamic/tls.yml` is rewritten from the remaining certs):
+```bash
+bash scripts/certs/remove.sh my-app.test --target nginx
+bash scripts/certs/remove.sh my-app.test --target traefik
+bash scripts/certs/remove.sh my-app.test --target both
+```
+
+Nginx mounts `proxy/nginx/sites` at `/etc/nginx/conf.d` (using the image's default `nginx.conf`) and `proxy/nginx/certs` at `/etc/nginx/certs`. HTTP sites listen on port 80 only; `--tls` sites listen on both 80 and 443 with SSL (`HTTP_PORT`/`HTTPS_PORT` are published by the container).
 
 #### Method 4: Manual Configuration
 
@@ -272,7 +299,7 @@ Nginx keeps the custom `proxy/nginx/nginx.conf` (mounted read-only) which includ
 
 ```
 www/
-└── my-app/                 # Your Laravel application
+└── my-app/                  # Your Laravel application
     ├── app/
     ├── bootstrap/
     ├── config/
@@ -331,16 +358,22 @@ just artisan my-app test
 
 ### Traefik Configuration
 
-Traefik automatically discovers services through Docker labels and routes traffic accordingly. For apps set up with `just install --server=traefik`, routing is written as dynamic file config in `proxy/traefik/dynamic/` (see below). Traefik only supports CLI mode; PHP-FPM requires Caddy or Nginx.
+Traefik automatically discovers services through Docker labels and routes traffic accordingly.
 
 #### Dashboard Access
 
-- **URL:** http://traefik.test:8080
-- **Authentication:** Basic Auth (configured via `DASHBOARD_AUTH_HASH`)
+- **URL:** https://dashboard.traefik.test (entrypoint `websecure`, `tls=true`)
+- **Authentication:** Basic Auth (configured via `TRAEFIK_DASHBOARD_AUTH_HASH`)
+- **Certificate:** uses Traefik's default self-signed cert unless you generate one for `dashboard.traefik.test`:
+  ```bash
+  bash scripts/certs/create.sh dashboard.traefik.test --target traefik
+  ```
+
+Traefik only supports `--mode=cli`; PHP-FPM requires Caddy or Nginx (`--mode=fpm --server=caddy|nginx`).
 
 #### Service Labels (optional)
 
-If you prefer Docker-provider discovery instead of dynamic file config, add these labels to your services:
+`just install --server=traefik` writes dynamic file config (`proxy/traefik/dynamic/<service>.yml`), not labels. If you prefer Docker-provider discovery, add labels like these to your service instead:
 
 ```yaml
 labels:
@@ -360,7 +393,7 @@ http:
   routers:
     my-app:
       rule: "Host(`my-app.test`)"
-      service: my-app
+      service: "my-app"
       entrypoints:
         - web
   services:
@@ -370,29 +403,37 @@ http:
           - url: "http://my-app:8000"
 ```
 
-Traefik is CLI-only (no FPM); `just install --server=traefik --mode=cli` generates this config with `entrypoints: [web]` and fixed backend `my-app:8000`.
+Traefik is CLI-only (no FPM); `just install --server=traefik --mode=cli` generates this config with `entrypoints: [web]` and fixed backend `my-app:8000`, and `--tls` switches to `websecure` + `tls: true`.
 
 ### Caddy Configuration
 
-Caddy serves HTTP on `:80` by default:
+Caddy serves HTTP on `:80` by default; `--tls` switches the site to HTTPS using Caddy's internal CA:
 
 ```caddyfile
-# proxy/caddy/sites/my-app.conf
+# proxy/caddy/sites/my-app.conf (HTTP)
 my-app.test:80 {
+    reverse_proxy my-app:8000
+}
+
+# proxy/caddy/sites/my-app.conf (HTTPS via --tls)
+my-app.test {
+    tls internal
     reverse_proxy my-app:8000
 }
 ```
 
 In FPM mode the backend port is fixed at `9000` (`php_fastcgi my-app:9000`); reverse proxy mode uses `my-app:8000`.
 
+Caddy's `--tls` certificates are signed by its internal CA and stored in the `caddy_data` volume. To avoid browser warnings, export and trust `root.crt` from `/data/caddy/pki/authorities/local/root.crt` (e.g. `just docker-compose exec caddy cat /data/caddy/pki/authorities/local/root.crt`).
+
 ### Nginx Configuration
 
-Nginx uses the custom `proxy/nginx/nginx.conf` mounted read-only, which includes `/etc/nginx/sites-available/*.conf`; `proxy/nginx/sites` is mounted at `/etc/nginx/sites-available`. Generated sites listen on port 80 only:
+Nginx mounts `proxy/nginx/sites` at `/etc/nginx/conf.d` using the image's default `nginx.conf`; generated sites listen on port 80 by default:
 
 - Reverse proxy (CLI mode): `proxy_pass http://my-app:8000`
 - PHP-FPM mode: `fastcgi_pass my-app:9000`
 
-`proxy/nginx/sites/00-upgrade-map.conf` defines the shared `map $http_upgrade $connection_upgrade` once; generated site configs reference `$connection_upgrade` without redeclaring the map.
+`--tls` sites also listen on 443 ssl using `proxy/nginx/certs/<domain>.crt`/`.key` mounted at `/etc/nginx/certs`. `proxy/nginx/sites/00-upgrade-map.conf` defines the shared `map $http_upgrade $connection_upgrade` once; generated site configs reference `$connection_upgrade` without redeclaring the map. Logs go to container stdout/stderr (`just logs nginx`).
 
 ## Commands
 
@@ -483,7 +524,6 @@ Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so e
 |---------|-------------|
 | `just install <service> [flags]` | Set up an existing Laravel repo (flags or interactive prompts) |
 | `just add <service...>` | Generate `compose.<service>.yml` from `stubs/services/<service>.stub` |
-| `just add-host <domain> [service]` / `just remove-host <domain> [service]` | Manage hosts file entries |
 | `just shell <service>` / `just bash <service>` | Access container shell (Sail-style, first arg is the Laravel service) |
 | `just artisan <service> <args...>` | Run Artisan commands (`just art`/`just a` aliases) |
 | `just composer <service> <args...>` | Run Composer |
@@ -509,7 +549,7 @@ just exec --dry-run my-app php -v
 
 ### Network & Cleanup
 
-Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Hosts management is available via `just add-host` / `just remove-host` (backed by `scripts/hosts/add.sh` / `scripts/hosts/remove.sh`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `compose-files`) were removed from `justfile` and can be re-added when needed.
+Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `add-host`, `remove-host`, `compose-files`) were removed from `justfile` and can be re-added when needed; see `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` for hosts management scripts.
 
 ### Examples
 
@@ -529,10 +569,12 @@ just up -d caddy my-app mysql redis
 ```bash
 # Set up and start Laravel service with Traefik (CLI only, HTTP)
 just install my-app --runtime=php --php=8.5 --mode=cli --server=traefik --domain=my-app.test
+# Or enable HTTPS with --tls (auto-generates a cert; add --no-cert for Traefik's default cert)
+# just install my-app --runtime=php --php=8.5 --mode=cli --server=traefik --tls --domain=my-app.test
 just add mysql redis
 just up -d traefik my-app mysql redis
 
-# Access Traefik dashboard: http://traefik.test:8080
+# Access Traefik dashboard: https://dashboard.traefik.test (basic auth; self-signed cert unless generated)
 # Access application: http://my-app.test
 ```
 
@@ -567,7 +609,6 @@ Error: bind: address already in use
 ```bash
 HTTP_PORT=8080
 HTTPS_PORT=8443
-DASHBOARD_PORT=8081
 ```
 
 #### DNS Resolution
@@ -579,16 +620,16 @@ This site can't be reached
 
 **Solution 1:** Add to your hosts file (requires admin rights):
 
-Using the built-in command:
+Using the built-in hosts scripts (re-add `just add-host` if needed):
 ```bash
-just add-host my-app.test
-just add-host traefik.test
+bash scripts/hosts/add.sh my-app.test
+bash scripts/hosts/add.sh dashboard.traefik.test
 ```
 
 Or manually edit hosts file:
 ```bash
 # /etc/hosts (Linux/macOS) or C:\Windows\System32\drivers\etc\hosts (Windows)
-127.0.0.1 my-app.test traefik.test
+127.0.0.1 my-app.test dashboard.traefik.test
 ```
 
 **Solution 2:** Use Chrome host resolver rules (no admin rights required):
@@ -660,7 +701,7 @@ docker network inspect proxy
 docker ps --filter "network=proxy"
 
 # Test connectivity
-just exec my-app curl -I http://traefik.test:8080
+just exec my-app curl -kI https://dashboard.traefik.test
 ```
 
 ### Getting Help
