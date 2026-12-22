@@ -67,10 +67,11 @@ RUN adduser -D -s /bin/sh -G sail -u 1337 sail
 RUN git config --system --add safe.directory ${WORKDIR}
 
 # FPM workers must run as sail to match the mounted app owner.
-RUN --mount=type=bind,source=zz-sail.conf,target=/zz-sail.conf \
-    case "$PHP_TAG" in \
-        *-fpm) cp /zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf ;; \
-    esac
+COPY zz-sail.conf /tmp/zz-sail.conf
+RUN case "$PHP_TAG" in \
+        *-fpm) cp /tmp/zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf ;; \
+    esac; \
+    rm -f /tmp/zz-sail.conf
 
 COPY start-container /usr/local/bin/start-container
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf

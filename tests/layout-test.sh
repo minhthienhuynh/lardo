@@ -289,14 +289,16 @@ else
   fail "php start-container should chown/chmod storage and bootstrap/cache for sail"
 fi
 
-if grep -Fq 'RUN --mount=type=bind,source=zz-sail.conf,target=/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
-  && grep -Fq '*-fpm) cp /zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+if grep -Fq 'COPY zz-sail.conf /tmp/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq '*-fpm) cp /tmp/zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'rm -f /tmp/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && ! grep -Fq -- '--mount' "$REPO_ROOT/runtimes/php/Dockerfile" \
   && grep -Fq 'user = sail' "$REPO_ROOT/runtimes/php/zz-sail.conf" \
   && grep -Fq 'group = sail' "$REPO_ROOT/runtimes/php/zz-sail.conf" \
   && ! grep -Fq 'php-fpm.d/www.conf' "$REPO_ROOT/runtimes/php/start-container"; then
   pass "php FPM pool user is configured at build time"
 else
-  fail "php FPM pool user should be configured via zz-sail.conf at build time"
+  fail "php FPM pool user should be configured via zz-sail.conf at build time without BuildKit-only mount"
 fi
 
 if grep -q 'git config --system --add safe.directory' "$REPO_ROOT/runtimes/php/Dockerfile" \
