@@ -1,0 +1,23 @@
+{{SERVICE}}:
+    build:
+        context: ./runtimes/go/{{GO_VERSION}}
+        dockerfile: Dockerfile
+        args:
+            WWWGROUP: '${WWWGROUP}'
+            GO_VERSION: '{{GO_VERSION}}'
+    image: {{SERVICE}}:go-{{GO_VERSION}}
+    extra_hosts:
+        - 'host.docker.internal:host-gateway'
+    expose:
+        - '8000'
+    environment:
+        WWWUSER: '${WWWUSER}'
+        LARAVEL_SAIL: 1
+        SERVER_HOST: 0.0.0.0
+        SERVER_PORT: 8000
+        SUPERVISOR_GO_USER: sail
+        SUPERVISOR_GO_COMMAND: npm run dev:server
+    volumes:
+        - '${APP_CODE_PATH_HOST}/{{SERVICE}}:/var/www/html'
+    networks:
+        - sail

@@ -16,6 +16,8 @@ new_fixture() {
   cp "$REPO_ROOT/justfile.sail.dist" "$TMP_DIR/"
   cp -R "$REPO_ROOT/stubs/." "$TMP_DIR/stubs/"
   cp -R "$REPO_ROOT/scripts/." "$TMP_DIR/scripts/"
+  mkdir -p "$TMP_DIR/runtimes"
+  cp -R "$REPO_ROOT/runtimes/." "$TMP_DIR/runtimes/"
   cat > "$TMP_DIR/scripts/hosts/add.sh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "${FAKE_HOSTS_ARGS_FILE:?}"
@@ -596,7 +598,8 @@ test_just_install_invalid_options() {
   CASE="just install rejects invalid options"
   local args
   for args in \
-    "--runtime=go --domain=myapp.test" \
+    "--runtime=go --go=8 --domain=myapp.test" \
+    "--runtime=go --mode=cli --domain=myapp.test" \
     "--runtime=php --php=8 --domain=myapp.test" \
     "--runtime=php --mode=bad --domain=myapp.test" \
     "--runtime=php --server=unknown --domain=myapp.test" \
@@ -628,6 +631,8 @@ test_just_install_help() {
     && printf '%s\n' "$OUTPUT" | grep -q -- '--force' \
     && printf '%s\n' "$OUTPUT" | grep -q -- '--tls' \
     && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--runtime=go' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--go=<version>' \
     && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
     pass "$CASE: help printed"
   else
@@ -837,6 +842,117 @@ test_add_laravel_recipes_removed() {
   pass "$CASE: removed"
 }
 
+test_just_install_go_with_flags() {
+  CASE="just install Go with flags creates compose, caddy site, and hosts entry"
+  mkdir -p "$TMP_DIR/apps/myapp/bootstrap"
+  : > "$TMP_DIR/apps/myapp/go.mod"
+  : > "$TMP_DIR/apps/myapp/main.go"
+  : > "$TMP_DIR/apps/myapp/bootstrap/app.go"
+  : > "$TMP_DIR/apps/myapp/package.json"
+  run_just_from "$TMP_DIR" install myapp --runtime=go --go=1.27 --server=caddy --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/compose.myapp.yml" ] \
+    && grep -q 'context: ./runtimes/go/1.27' "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'image: myapp:go-1.27' "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'SERVER_PORT: 8000' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'LARAVEL_SAIL: 1' "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: artifacts"
+  else
+    fail "$CASE: missing artifacts; output: $OUTPUT"
+  fi
+}
+
+test_just_install_go_nginx_tls() {
+  CASE="just install Go with nginx TLS uses reverse-proxy TLS stub"
+  mkdir -p "$TMP_DIR/apps/myapp/bootstrap"
+  : > "$TMP_DIR/apps/myapp/go.mod"
+  : > "$TMP_DIR/apps/myapp/main.go"
+  : > "$TMP_DIR/apps/myapp/bootstrap/app.go"
+  : > "$TMP_DIR/apps/myapp/package.json"
+  run_just_from "$TMP_DIR" install myapp --runtime=go --go=1.27 --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/compose.myapp.yml" ] \
+    && grep -Fq 'context: ./runtimes/go/1.27' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'image: myapp:go-1.27' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'SUPERVISOR_GO_COMMAND: npm run dev:server' "$TMP_DIR/compose.myapp.yml" \
+    && ! grep -Eq '^[[:space:]]+ports:' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -Fq 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -Fq 'fastcgi_pass' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: TLS reverse-proxy site"
+  else
+    fail "$CASE: wrong nginx TLS site; output: $OUTPUT"
+  fi
+}
+
+test_just_install_go_validates_repo() {
+  CASE="just install Go validates repository files"
+  local file
+  for file in go.mod main.go bootstrap/app.go package.json; do
+    rm -rf "$TMP_DIR/apps/gocheck"
+    mkdir -p "$TMP_DIR/apps/gocheck/bootstrap"
+    : > "$TMP_DIR/apps/gocheck/go.mod"
+    : > "$TMP_DIR/apps/gocheck/main.go"
+    : > "$TMP_DIR/apps/gocheck/bootstrap/app.go"
+    : > "$TMP_DIR/apps/gocheck/package.json"
+    rm -f "$TMP_DIR/apps/gocheck/$file"
+    run_just_from "$TMP_DIR" install gocheck --runtime=go --go=1.27 --server=caddy --domain=gocheck.test
+    if [ "$STATUS" -ne 0 ] \
+      && printf '%s\n' "$OUTPUT" | grep -q "missing $file" \
+      && [ ! -e "$TMP_DIR/compose.gocheck.yml" ]; then
+      pass "$CASE: missing $file"
+    else
+      fail "$CASE: expected missing $file; status=$STATUS output: $OUTPUT"
+    fi
+  done
+}
+
+test_just_install_go_missing_version() {
+  CASE="just install Go rejects missing runtime version"
+  mkdir -p "$TMP_DIR/apps/myapp/bootstrap"
+  : > "$TMP_DIR/apps/myapp/go.mod"
+  : > "$TMP_DIR/apps/myapp/main.go"
+  : > "$TMP_DIR/apps/myapp/bootstrap/app.go"
+  : > "$TMP_DIR/apps/myapp/package.json"
+  run_just_from "$TMP_DIR" install myapp --runtime=go --go=9.99 --server=caddy --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && printf '%s\n' "$OUTPUT" | grep -q 'Go runtime not found: runtimes/go/9.99/Dockerfile' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: missing version rejected"
+  else
+    fail "$CASE: expected missing version error; status=$STATUS output: $OUTPUT"
+  fi
+}
+
+test_just_install_go_force_overwrites_compose() {
+  CASE="just install Go --force overwrites existing compose"
+  mkdir -p "$TMP_DIR/apps/myapp/bootstrap"
+  : > "$TMP_DIR/apps/myapp/go.mod"
+  : > "$TMP_DIR/apps/myapp/main.go"
+  : > "$TMP_DIR/apps/myapp/bootstrap/app.go"
+  : > "$TMP_DIR/apps/myapp/package.json"
+  printf 'keep me\n' > "$TMP_DIR/compose.myapp.yml"
+  run_just_from "$TMP_DIR" install myapp --runtime=go --go=1.27 --server=caddy --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] && [ "$(cat "$TMP_DIR/compose.myapp.yml")" = "keep me" ]; then
+    pass "$CASE: refuses without --force"
+  else
+    fail "$CASE: expected refusal; status=$STATUS output: $OUTPUT"
+  fi
+  run_just_from "$TMP_DIR" install myapp --runtime=go --go=1.27 --server=caddy --domain=myapp.test --force
+  assert_status 0
+  if grep -q 'image: myapp:go-1.27' "$TMP_DIR/compose.myapp.yml" \
+    && ! grep -q 'keep me' "$TMP_DIR/compose.myapp.yml"; then
+    pass "$CASE: replaces with --force"
+  else
+    fail "$CASE: compose not replaced"
+  fi
+}
+
 setup_tests=(
   test_just_add_creates_compose_from_service_stub
   test_just_add_creates_multiple_services
@@ -888,6 +1004,11 @@ setup_tests=(
   test_cert_remove_last_traefik_keeps_empty_tls_yml
   test_just_install_rejects_nginx_runtime
   test_just_install_help
+  test_just_install_go_with_flags
+  test_just_install_go_nginx_tls
+  test_just_install_go_validates_repo
+  test_just_install_go_missing_version
+  test_just_install_go_force_overwrites_compose
   test_add_laravel_recipes_removed
 )
 

@@ -8,10 +8,11 @@
 
 ## Introduction
 
-A full PHP development environment for Docker. It supports a variety of common services, all pre-configured to provide a wonderful PHP development environment.
+A full PHP development environment for Docker, with an optional Sail-style Go runtime alongside PHP. It supports a variety of common services, all pre-configured to provide a wonderful PHP development environment.
 
 **Features:**
 - 🚀 **Multi-Application Support** - Run multiple Laravel applications simultaneously
+- 🐹 **Go Runtime** - Sail-style Go server runtime (`--runtime=go`) alongside PHP
 - 🔄 **Reverse Proxy** - Traefik v3 with automatic service discovery
 - 📦 **Service Templates** - Pre-configured stubs for rapid deployment
 - 🛠️ **Cross-Platform** - Works on Windows, macOS, and Linux
@@ -24,6 +25,7 @@ A full PHP development environment for Docker. It supports a variety of common s
 - [Configuration](#configuration)
 - [Services](#services)
 - [Laravel Applications](#laravel-applications)
+- [Go Applications](#go-applications)
 - [Reverse Proxy](#reverse-proxy)
 - [Commands](#commands)
 - [Troubleshooting](#troubleshooting)
@@ -78,9 +80,9 @@ Before you begin, ensure you have the following installed:
 ```
 docker-env/             # Docker environment
 ├── proxy/              # Reverse proxy configs (caddy/, nginx/, traefik/)
-├── runtimes/           # Runtime images (php/, sail/)
+├── runtimes/           # Runtime images (php/, go/, sail/)
 ├── scripts/            # Automation scripts (certs/, generate/, hosts/, install/, lib/)
-├── stubs/              # Templates (apps/php/, services/, proxy/)
+├── stubs/              # Templates (apps/php/, apps/go/, services/, proxy/)
 ├── .env                # Environment variables
 ├── justfile            # Task runner commands
 └── compose.*.yml       # Docker Compose service definitions
@@ -135,6 +137,9 @@ This environment provides a comprehensive set of services through Docker Compose
 #### PHP Runtimes
 - **PHP-FPM** - FastCGI Process Manager (7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5)
 - **PHP-CLI** - Command Line Interface
+
+#### Go Runtime
+- **Go** - Sail-style Go server runtime (`runtimes/go/<version>/`, default `1.27`)
 
 #### Databases
 - **MySQL** - Popular relational database
@@ -354,6 +359,31 @@ just artisan my-app view:clear
 just artisan my-app test
 ```
 
+## Go Applications
+
+`just install` also supports Sail-style Laravel Go applications via `--runtime=go`. The existing repository at `${APP_CODE_PATH_HOST:-../www}/<service>` must contain:
+
+- `go.mod`
+- `main.go`
+- `bootstrap/app.go`
+- `package.json`
+
+```bash
+just install my-app --runtime=go --go=1.27 --server=caddy --domain=my-app.test
+just up -d caddy my-app
+```
+
+`--go` defaults to `1.27` and must match an existing `runtimes/go/<version>/Dockerfile`. The container runs a single server process (`npm run dev:server`) listening on `SERVER_HOST=0.0.0.0` / `SERVER_PORT=8000` inside the container; it is reachable only through the proxy (no app port is published). There is no FPM mode; `--tls` reuses the existing Caddy, Traefik, and Nginx proxy TLS stubs with TLS terminating at the proxy. The compose stub sets `LARAVEL_SAIL=1` so `laravel-vite-plugin` binds Vite to `0.0.0.0` when run manually. The image does not install the Laravel CLI; use `just go <service> <args...>` to run `go` in the app container (e.g. `just go my-app test ./...`, `just go my-app vet ./...`), or `just run my-app go run . <command>` for app commands.
+
+Queue workers and Vite are not started automatically — run them manually with the existing recipes, and configure/publish Vite ports or HMR yourself (Lardo does not manage them):
+
+```bash
+just go my-app test ./...
+just run my-app go run . migrate
+just npm my-app run build
+just shell my-app
+```
+
 ## Reverse Proxy
 
 ### Traefik Configuration
@@ -456,7 +486,7 @@ Nginx mounts `proxy/nginx/sites` at `/etc/nginx/conf.d` using the image's defaul
 
 `justfile.compose.dist` exposes one recipe per documented Docker Compose subcommand: `alpha`, `attach`, `bridge`, `build`, `commit`, `config`, `cp`, `create`, `down`, `events`, `exec`, `export`, `images`, `kill`, `logs`, `ls`, `pause`, `port`, `ps`, `publish`, `pull`, `push`, `restart`, `rm`, `scale`, `start`, `stats`, `stop`, `top`, `unpause`, `up`, `version`, `volumes`, `wait`, `watch`. Each forwards `"$@"` unchanged to `just docker-compose <command>`, so native Docker Compose flags and service names work directly. `run` is intentionally reserved for Laravel Sail semantics (`just run <service> <command...>`); use `just docker-compose run ...` for native `docker compose run`.
 
-`justfile.sail.dist` adds the Laravel Sail command/alias surface: `artisan` (`art`, `a`), `php`, `composer`, `cpx`, `bin`, `run`, `debug`, `test`, `phpunit`, `pest`, `pint`, `dusk`, `dusk-fails`, `tinker`, `node`, `npm`, `npx`, `pnpm`, `pnpx`, `yarn`, `bun`, `bunx`, `mysql`, `mariadb`, `psql`, `mongodb`, `redis`, `valkey`, `shell` (`bash`), `root-shell` (`root-bash`), `share`, and `open`.
+`justfile.sail.dist` adds the Laravel Sail command/alias surface: `artisan` (`art`, `a`), `php`, `composer`, `cpx`, `bin`, `run`, `debug`, `test`, `phpunit`, `pest`, `pint`, `dusk`, `dusk-fails`, `tinker`, `go`, `node`, `npm`, `npx`, `pnpm`, `pnpx`, `yarn`, `bun`, `bunx`, `mysql`, `mariadb`, `psql`, `mongodb`, `redis`, `valkey`, `shell` (`bash`), `root-shell` (`root-bash`), `share`, and `open`.
 
 ### Docker Compose Wrapper
 
@@ -518,11 +548,13 @@ Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so e
 
 `just` loads `.env` (with shell environment variables taking precedence) for `APP_URL`, `APP_PORT`, `SAIL_SHARE_*`, and `APP_USER`, so `just share`/`just open`/Sail recipes see the same values as Sail.
 
+Sail-style recipes (`artisan`, `php`, `composer`, `bin`, `run`, `go`, `npm`, `mysql`, ...) use `scripts/lib/sail-exec.sh`: they add `-T` to `docker compose exec` when stdin is not a TTY (CI/pipes) and forward `COLORTERM` into the container when set (inserted right after `exec`, matching Sail), matching Sail. `just artisan <service> schedule:run` always adds `-T`; `just cpx <service> ...` checks the container PHP version first and rejects PHP < 8.2; `just mongodb` uses `MONGODB_USERNAME`/`MONGODB_PASSWORD` with `MONGODB_INITDB_ROOT_*` fallback. Raw `just exec` remains argument-transparent (no automatic `-T`/`COLORTERM`).
+
 ### Application Management
 
 | Command | Description |
 |---------|-------------|
-| `just install <service> [flags]` | Set up an existing Laravel repo (flags or interactive prompts) |
+| `just install <service> [flags]` | Set up an existing Laravel repo (flags or interactive prompts; `--runtime=php` default, `--runtime=go` for Go) |
 | `just add <service...>` | Generate `compose.<service>.yml` from `stubs/services/<service>.stub` |
 | `just shell <service>` / `just bash <service>` | Access container shell (Sail-style, first arg is the Laravel service) |
 | `just artisan <service> <args...>` | Run Artisan commands (`just art`/`just a` aliases) |
@@ -532,6 +564,7 @@ Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so e
 | `just npm <service> <args...>` | Run npm |
 | `just php <service> <args...>` | Run PHP |
 | `just run <service> <command...>` | Run a command in the app container (Sail semantics) |
+| `just go <service> <args...>` | Run `go` in a Go app container |
 | `just exec [OPTIONS] <service> <command...>` | Raw Docker Compose exec |
 
 ### Container Exec Options
