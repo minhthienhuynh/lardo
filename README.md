@@ -549,7 +549,7 @@ just exec --dry-run my-app php -v
 
 ### Xdebug
 
-Xdebug is not installed by default. Install it through the `PHP_EXTENSIONS` build arg and rebuild the app image, then set the Xdebug mode via `SAIL_XDEBUG_MODE` (default `off`):
+Xdebug is not installed by default. Install it through the `PHP_EXTENSIONS` build arg and rebuild the app image, then set the Xdebug mode via `SAIL_XDEBUG_MODE` (default `off`). Configure these per service (for example in the service's own `.env` or by overriding them for that service in a compose file), not in the shared Lardo `.env`:
 
 ```ini
 PHP_EXTENSIONS=xdebug
