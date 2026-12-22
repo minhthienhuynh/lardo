@@ -549,15 +549,16 @@ just exec --dry-run my-app php -v
 
 ### Xdebug
 
-The PHP runtime installs Xdebug only when `SAIL_XDEBUG_MODE` is enabled (default `off`). Set it in the project `.env` and rebuild the app image:
+Xdebug is not installed by default. Install it through the `PHP_EXTENSIONS` build arg and rebuild the app image, then set the Xdebug mode via `SAIL_XDEBUG_MODE` (default `off`):
 
 ```ini
+PHP_EXTENSIONS=xdebug
 SAIL_XDEBUG_MODE=develop,debug,coverage
 ```
 
-Generated compose files pass `XDEBUG_MODE` from `SAIL_XDEBUG_MODE` as both a build arg (to install Xdebug) and a container env var, and pass `XDEBUG_CONFIG` from `SAIL_XDEBUG_CONFIG` (default `client_host=host.docker.internal`). PHP < 7.2 uses Xdebug 2 with `xdebug2.ini` (classic `remote_*` settings, port 9003); newer PHP uses `xdebug3.ini` (`xdebug.mode=${XDEBUG_MODE}`). The selected config is copied into the image as `zz-xdebug.ini` and is ignored when Xdebug is not installed; no manual compose volume mount is needed. Use `just debug <service> <artisan args...>` to run an Artisan command with `XDEBUG_TRIGGER=1` (Sail's `sail debug`).
+Generated compose files pass `PHP_EXTENSIONS` as a build arg, and pass `XDEBUG_MODE` from `SAIL_XDEBUG_MODE` and `XDEBUG_CONFIG` from `SAIL_XDEBUG_CONFIG` (default `client_host=host.docker.internal`) as container env vars. PHP < 7.2 uses Xdebug 2 with `xdebug2.ini` (classic `remote_*` settings, port 9003); newer PHP uses `xdebug3.ini` (`xdebug.mode=${XDEBUG_MODE}`). The selected config is copied into the image as `zz-xdebug.ini` and is ignored when Xdebug is not installed; no manual compose volume mount is needed. Use `just debug <service> <artisan args...>` to run an Artisan command with `XDEBUG_TRIGGER=1` (Sail's `sail debug`).
 
-Xdebug 2 does not support `XDEBUG_MODE` or `XDEBUG_TRIGGER`: enabling `SAIL_XDEBUG_MODE` installs Xdebug 2 with `xdebug.remote_enable=1`, so PHP processes attempt to connect to the debugger (the compose default `XDEBUG_CONFIG` also activates the session). Use `SAIL_XDEBUG_CONFIG="remote_host=... remote_port=..."` (Xdebug 2 ignores `client_host`); `just debug`'s `XDEBUG_TRIGGER` only applies to Xdebug 3. Rebuild the image after changing `SAIL_XDEBUG_MODE` or `runtimes/php/xdebug2.ini`/`xdebug3.ini`, then recreate the app container.
+Xdebug 2 does not support `XDEBUG_MODE` or `XDEBUG_TRIGGER`: when installed, `xdebug2.ini` sets `xdebug.remote_enable=1`, so PHP processes attempt to connect to the debugger (the compose default `XDEBUG_CONFIG` also activates the session). Use `SAIL_XDEBUG_CONFIG="remote_host=... remote_port=..."` (Xdebug 2 ignores `client_host`); `just debug`'s `XDEBUG_TRIGGER` only applies to Xdebug 3. Rebuild the image after changing `PHP_EXTENSIONS` or `runtimes/php/xdebug2.ini`/`xdebug3.ini`, then recreate the app container.
 
 ### Network & Cleanup
 

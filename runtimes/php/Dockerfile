@@ -14,7 +14,6 @@ ARG PHP_TAG
 ARG WWWGROUP
 ARG WORKDIR=/var/www/html
 ARG PHP_EXTENSIONS=""
-ARG XDEBUG_MODE=off
 
 WORKDIR ${WORKDIR}
 
@@ -34,11 +33,7 @@ COPY --from=node /usr/local/include /usr/local/include
 COPY --from=node /usr/local/bin /usr/local/bin/
 COPY --from=node /opt /opt
 
-RUN extensions="$PHP_EXTENSIONS"; \
-    if [ -n "$XDEBUG_MODE" ] && [ "$XDEBUG_MODE" != "off" ]; then \
-        extensions="xdebug $extensions"; \
-    fi; \
-    if [ -n "$extensions" ]; then install-php-extensions $extensions; fi
+RUN if [ -n "$PHP_EXTENSIONS" ]; then install-php-extensions $PHP_EXTENSIONS; fi
 
 RUN apk add --no-cache \
     git \

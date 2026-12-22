@@ -253,26 +253,26 @@ else
   fail "php runtime should set PLAYWRIGHT_BROWSERS_PATH=0"
 fi
 
-if grep -Fq 'ARG XDEBUG_MODE=off' "$REPO_ROOT/runtimes/php/Dockerfile" \
+if grep -Fq 'install-php-extensions $PHP_EXTENSIONS' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && ! grep -Fq 'ARG XDEBUG_MODE' "$REPO_ROOT/runtimes/php/Dockerfile" \
   && grep -Fq 'PHP_VERSION_ID < 70200' "$REPO_ROOT/runtimes/php/Dockerfile" \
   && grep -Fq 'mv /tmp/xdebug2.ini /usr/local/etc/php/conf.d/zz-xdebug.ini' "$REPO_ROOT/runtimes/php/Dockerfile" \
   && grep -Fq 'mv /tmp/xdebug3.ini /usr/local/etc/php/conf.d/zz-xdebug.ini' "$REPO_ROOT/runtimes/php/Dockerfile" \
-  && grep -Fq 'extensions="xdebug $extensions"' "$REPO_ROOT/runtimes/php/Dockerfile" \
   && grep -Fq 'xdebug.remote_enable=1' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
   && grep -Fq 'xdebug.remote_host=host.docker.internal' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
   && grep -Fq 'xdebug.remote_port=9003' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
   && grep -Fq 'xdebug.mode=${XDEBUG_MODE}' "$REPO_ROOT/runtimes/php/xdebug3.ini" \
   && ! grep -Fq '[xdebug]' "$REPO_ROOT/runtimes/php/php.ini"; then
-  pass "php runtime installs xdebug when enabled and selects xdebug2/xdebug3 config"
+  pass "php runtime installs PHP_EXTENSIONS and selects xdebug2/xdebug3 config"
 else
-  fail "php runtime should install xdebug when XDEBUG_MODE is enabled and select config by PHP version"
+  fail "php runtime should install PHP_EXTENSIONS and select xdebug config by PHP version"
 fi
 
 for stub in laravel.cli.stub laravel.fpm.stub; do
-  if grep -Fq "XDEBUG_MODE: '\${SAIL_XDEBUG_MODE:-off}'" "$REPO_ROOT/stubs/apps/php/$stub"; then
-    pass "php $stub passes XDEBUG_MODE build arg"
+  if [ "$(grep -Fc "XDEBUG_MODE: '\${SAIL_XDEBUG_MODE:-off}'" "$REPO_ROOT/stubs/apps/php/$stub")" -eq 1 ]; then
+    pass "php $stub passes XDEBUG_MODE env only"
   else
-    fail "php $stub should pass XDEBUG_MODE build arg from SAIL_XDEBUG_MODE"
+    fail "php $stub should pass XDEBUG_MODE as a runtime env var only"
   fi
 done
 
