@@ -9,6 +9,7 @@
             NODE_VERSION: 22
             COMPOSER_VERSION: 2
             PHP_EXTENSIONS: '${PHP_EXTENSIONS}'
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
     image: {{SERVICE}}:php-{{PHP_VERSION}}-fpm
     extra_hosts:
         - 'host.docker.internal:host-gateway'

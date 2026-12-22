@@ -11,6 +11,9 @@ pass() { echo "PASS: $*"; PASS=$((PASS + 1)); }
 required_paths=(
   runtimes/php/Dockerfile
   runtimes/php/start-container
+  runtimes/php/zz-sail.conf
+  runtimes/php/xdebug2.ini
+  runtimes/php/xdebug3.ini
   runtimes/sail/7.4/Dockerfile
   runtimes/sail/8.x/Dockerfile
   proxy/caddy/Caddyfile
@@ -242,6 +245,73 @@ if [ -z "$nginx_fpm_diff" ]; then
   pass "nginx php-fpm http and tls stubs match except tls bits"
 else
   fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
+fi
+
+if grep -q 'PLAYWRIGHT_BROWSERS_PATH=0' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets PLAYWRIGHT_BROWSERS_PATH"
+else
+  fail "php runtime should set PLAYWRIGHT_BROWSERS_PATH=0"
+fi
+
+if grep -Fq 'ARG XDEBUG_MODE=off' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'PHP_VERSION_ID < 70200' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'mv /tmp/xdebug2.ini /usr/local/etc/php/conf.d/zz-xdebug.ini' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'mv /tmp/xdebug3.ini /usr/local/etc/php/conf.d/zz-xdebug.ini' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'extensions="xdebug $extensions"' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'xdebug.remote_enable=1' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
+  && grep -Fq 'xdebug.remote_host=host.docker.internal' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
+  && grep -Fq 'xdebug.remote_port=9003' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
+  && grep -Fq 'xdebug.mode=${XDEBUG_MODE}' "$REPO_ROOT/runtimes/php/xdebug3.ini" \
+  && ! grep -Fq '[xdebug]' "$REPO_ROOT/runtimes/php/php.ini"; then
+  pass "php runtime installs xdebug when enabled and selects xdebug2/xdebug3 config"
+else
+  fail "php runtime should install xdebug when XDEBUG_MODE is enabled and select config by PHP version"
+fi
+
+for stub in laravel.cli.stub laravel.fpm.stub; do
+  if grep -Fq "XDEBUG_MODE: '\${SAIL_XDEBUG_MODE:-off}'" "$REPO_ROOT/stubs/apps/php/$stub"; then
+    pass "php $stub passes XDEBUG_MODE build arg"
+  else
+    fail "php $stub should pass XDEBUG_MODE build arg from SAIL_XDEBUG_MODE"
+  fi
+done
+
+if grep -Fq 'exec su-exec "${WWWUSER:-sail}" "$@"' "$REPO_ROOT/runtimes/php/start-container"; then
+  pass "php start-container falls back to sail user"
+else
+  fail "php start-container should fall back to sail when WWWUSER is unset"
+fi
+
+if grep -Fq 'chown -R sail:sail "$dir"' "$REPO_ROOT/runtimes/php/start-container" \
+  && grep -Fq 'chmod -R u+rwX "$dir"' "$REPO_ROOT/runtimes/php/start-container"; then
+  pass "php start-container makes storage and bootstrap/cache writable by sail"
+else
+  fail "php start-container should chown/chmod storage and bootstrap/cache for sail"
+fi
+
+if grep -Fq 'RUN --mount=type=bind,source=zz-sail.conf,target=/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq '*-fpm) cp /zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'user = sail' "$REPO_ROOT/runtimes/php/zz-sail.conf" \
+  && grep -Fq 'group = sail' "$REPO_ROOT/runtimes/php/zz-sail.conf" \
+  && ! grep -Fq 'php-fpm.d/www.conf' "$REPO_ROOT/runtimes/php/start-container"; then
+  pass "php FPM pool user is configured at build time"
+else
+  fail "php FPM pool user should be configured via zz-sail.conf at build time"
+fi
+
+if grep -q 'git config --system --add safe.directory' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && ! grep -q 'git config --global' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets git safe.directory system-wide"
+else
+  fail "php runtime should use git config --system for safe.directory"
+fi
+
+if grep -q 'ENV TZ=UTC' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -q 'tzdata' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -q '/etc/localtime' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets UTC timezone"
+else
+  fail "php runtime should set UTC timezone (TZ, tzdata, localtime)"
 fi
 
 if [ "$FAIL" -gt 0 ]; then

@@ -547,6 +547,16 @@ just exec --workdir /var/www/html my-app ls -la
 just exec --dry-run my-app php -v
 ```
 
+### Xdebug
+
+The PHP runtime installs Xdebug only when `SAIL_XDEBUG_MODE` is enabled (default `off`). Set it in the project `.env` and rebuild the app image:
+
+```ini
+SAIL_XDEBUG_MODE=develop,debug,coverage
+```
+
+Generated compose files pass `XDEBUG_MODE` from `SAIL_XDEBUG_MODE` as both a build arg (to install Xdebug) and a container env var, and pass `XDEBUG_CONFIG` from `SAIL_XDEBUG_CONFIG` (default `client_host=host.docker.internal`). PHP < 7.2 uses Xdebug 2 with `xdebug2.ini` (classic `remote_*` settings, port 9003); newer PHP uses `xdebug3.ini` (`xdebug.mode=${XDEBUG_MODE}`). The selected config is copied into the image as `zz-xdebug.ini` and is ignored when Xdebug is not installed; no manual compose volume mount is needed. For Xdebug 2, use `remote_host`/`remote_port` in `SAIL_XDEBUG_CONFIG` instead of `client_host`. Use `just debug <service> <artisan args...>` to run an Artisan command with `XDEBUG_TRIGGER=1` (Sail's `sail debug`). Rebuild the image after changing `SAIL_XDEBUG_MODE` or `runtimes/php/xdebug2.ini`/`xdebug3.ini`, then recreate the app container.
+
 ### Network & Cleanup
 
 Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `add-host`, `remove-host`, `compose-files`) were removed from `justfile` and can be re-added when needed; see `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` for hosts management scripts.
