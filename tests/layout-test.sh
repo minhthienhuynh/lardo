@@ -247,10 +247,11 @@ else
   fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
 fi
 
-if grep -q 'PLAYWRIGHT_BROWSERS_PATH=0' "$REPO_ROOT/runtimes/php/Dockerfile"; then
-  pass "php runtime sets PLAYWRIGHT_BROWSERS_PATH"
+if grep -q 'PLAYWRIGHT_BROWSERS_PATH=0' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Eq '^[[:space:]]+bash[[:space:]]*\\?$' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets PLAYWRIGHT_BROWSERS_PATH and installs bash"
 else
-  fail "php runtime should set PLAYWRIGHT_BROWSERS_PATH=0"
+  fail "php runtime should set PLAYWRIGHT_BROWSERS_PATH=0 and install bash"
 fi
 
 if grep -Fq 'install-php-extensions $PHP_EXTENSIONS' "$REPO_ROOT/runtimes/php/Dockerfile" \

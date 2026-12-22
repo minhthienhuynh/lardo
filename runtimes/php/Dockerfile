@@ -36,6 +36,7 @@ COPY --from=node /opt /opt
 RUN if [ -n "$PHP_EXTENSIONS" ]; then install-php-extensions $PHP_EXTENSIONS; fi
 
 RUN apk add --no-cache \
+    bash \
     git \
     shadow \
     su-exec \
