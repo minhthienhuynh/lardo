@@ -22,7 +22,7 @@ help:
       just --list                       List all recipes
 
     Lardo
-      install <service> [--runtime=php] [--php=<ver>] [--mode=cli|fpm]
+      install <service> [--runtime=php|rust] [--php=<ver>] [--rust=<ver>] [--mode=cli|fpm]
                         [--server=caddy|traefik|nginx] [--tls] [--no-cert] [--force] [--domain=<domain>]
       add <service...>                  Generate compose.<service>.yml from stubs/services
 
@@ -38,6 +38,7 @@ help:
     Laravel Sail — APP_USER=sail; first arg is the Laravel service name
       artisan (art, a) <service> ...  php <service> ...  composer <service> ...
       cpx <service> ...  bin <service> <command> ...  run <service> <command> ...
+      cargo <service> <args...>       Run `cargo` in a Rust app container
       debug <service> ...  test <service> ...  phpunit <service> ...  pest <service> ...
       pint <service> ...  dusk <service> ...  dusk-fails <service> ...  tinker <service> ...
       node <service> ...  npm <service> ...  npx <service> ...  pnpm <service> ...
@@ -62,6 +63,7 @@ help:
       just install my-app
       just install my-app --force
       just install my-app --runtime=php --php=8.5 --mode=cli --server=caddy --domain=my-app.test
+      just install my-app --runtime=rust --rust=1.99 --server=caddy --domain=my-app.test
       just install my-app --server=traefik --mode=cli --tls
       just install my-app --server=caddy --mode=cli --tls
       just install my-app --server=nginx --mode=cli --tls
@@ -71,6 +73,7 @@ help:
       just logs --tail 100 my-app
       just exec -u sail my-app php artisan migrate
       just artisan my-app migrate
+      just cargo my-app test
       just shell my-app
       just run my-app php -v
       just docker-compose run --rm my-app php artisan migrate

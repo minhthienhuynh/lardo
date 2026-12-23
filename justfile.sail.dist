@@ -68,6 +68,10 @@ tinker service *args:
 node service *args:
     @just exec -u "${APP_USER:-sail}" "$1" node "${@:2}"
 
+# Run Cargo in the application container
+cargo service *args:
+    @just exec -u "${APP_USER:-sail}" "$1" cargo "${@:2}"
+
 # Run NPM in the application container
 npm service *args:
     @just exec -u "${APP_USER:-sail}" "$1" npm "${@:2}"
