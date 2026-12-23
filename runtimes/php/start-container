@@ -9,13 +9,13 @@ if [ ! -z "$WWWUSER" ]; then
     usermod -u $WWWUSER sail
 fi
 
-chmod -R 775 $WORKDIR/bootstrap/cache
-chmod -R 775 $WORKDIR/storage
-
-if [ "$SUPERVISOR_PHP_USER" = "root" ]; then
-    sed -i 's/^user = www-data/user = sail/' /usr/local/etc/php-fpm.d/www.conf
-    sed -i 's/^group = www-data/group = sail/' /usr/local/etc/php-fpm.d/www.conf
-fi
+# The bind mount may not contain a Laravel app yet.
+for dir in "$WORKDIR/bootstrap/cache" "$WORKDIR/storage"; do
+    if [ -d "$dir" ]; then
+        chown -R sail:sail "$dir"
+        chmod -R u+rwX "$dir"
+    fi
+done
 
 if [ ! -d /.composer ]; then
     mkdir /.composer
@@ -27,7 +27,7 @@ if [ $# -gt 0 ]; then
     if [ "$SUPERVISOR_PHP_USER" = "root" ]; then
         exec "$@"
     else
-        exec su-exec $WWWUSER "$@"
+        exec su-exec "${WWWUSER:-sail}" "$@"
     fi
 else
     exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf

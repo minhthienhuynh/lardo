@@ -42,6 +42,7 @@ just add <service...>        # Generate compose.<service>.yml from stubs/service
 bash tests/docker-scripts-test.sh
 bash tests/setup-scripts-test.sh
 bash tests/layout-test.sh
+LARDO_TEST_DOCKER_BUILD=1 bash tests/layout-test.sh  # also build/smoke-test PHP images (optional)
 ```
 
 ## Architecture
@@ -78,7 +79,7 @@ Existing app repos are set up via `just install` and service stubs via `just add
 
 ### PHP Dockerfile (`runtimes/php/Dockerfile`)
 
-Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INSTALL_BCMATH`, `INSTALL_GRPC`, etc.) using `mlocati/php-extension-installer`. Composer and Node are copied from their respective official images. `cpx` is installed globally via Composer on PHP 8.2+ (`cpx/cpx:^2.0` on 8.3+, `^1.0` on 8.2) and skipped on older PHP versions. `runtimes/sail/8.x/Dockerfile` is reference-only and keeps upstream cpx setup. The entrypoint is `start-container`, which runs supervisord (defaults to `artisan serve` on port 8000 for CLI mode, or `php-fpm -F` for FPM mode) or executes a passed command directly.
+Single multi-stage Alpine build. PHP extensions are installed via the `PHP_EXTENSIONS` build arg using `mlocati/php-extension-installer` (for example `PHP_EXTENSIONS=xdebug`). `php.ini` is copied to `99-sail.ini`; `xdebug2.ini` is copied to `zz-xdebug.ini` on PHP < 7.2 and `xdebug3.ini` on newer PHP (inert unless the extension is installed). Xdebug 2 has no `XDEBUG_MODE`/`XDEBUG_TRIGGER` and connects when enabled; Xdebug 3 reads `XDEBUG_MODE`. The compose stubs pass `XDEBUG_MODE` from `SAIL_XDEBUG_MODE` (default `off`) and `XDEBUG_CONFIG` from `SAIL_XDEBUG_CONFIG` (default `client_host=host.docker.internal`), and `just debug` adds `XDEBUG_TRIGGER=1`. Composer and Node are copied from their respective official images. `cpx` is installed globally via Composer on PHP 8.2+ (`cpx/cpx:^2.0` on 8.3+, `^1.0` on 8.2) and skipped on older PHP versions. `runtimes/sail/8.x/Dockerfile` is reference-only and keeps upstream cpx setup. The entrypoint is `start-container`, which runs supervisord (defaults to `artisan serve` on port 8000 for CLI mode, or `php-fpm -F` for FPM mode) or executes a passed command directly.
 
 `just install` defaults to `--php=8.5` (validated as `X.Y`).
 

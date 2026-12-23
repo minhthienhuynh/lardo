@@ -10,7 +10,9 @@ FROM node:${NODE_VERSION}-alpine AS node
 
 FROM php:${PHP_TAG}-alpine
 
-ARG WWWGROUP
+# Re-declared for the build-time FPM config selection below.
+ARG PHP_TAG
+ARG WWWGROUP=1000
 ARG WORKDIR=/var/www/html
 ARG PHP_EXTENSIONS=""
 
@@ -19,6 +21,9 @@ WORKDIR ${WORKDIR}
 ENV WORKDIR=${WORKDIR}
 ENV SUPERVISOR_PHP_COMMAND="/usr/local/bin/php -d variables_order=EGPCS ${WORKDIR}/artisan serve --host=0.0.0.0"
 ENV SUPERVISOR_PHP_USER="sail"
+ENV PLAYWRIGHT_BROWSERS_PATH=0
+ENV TZ=UTC
+ENV LANG=C.UTF-8
 
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 COPY --from=extension_installer /usr/bin/install-php-extensions /usr/local/bin/
@@ -32,10 +37,14 @@ COPY --from=node /opt /opt
 RUN if [ -n "$PHP_EXTENSIONS" ]; then install-php-extensions $PHP_EXTENSIONS; fi
 
 RUN apk add --no-cache \
+    bash \
     git \
     shadow \
     su-exec \
-    supervisor;
+    supervisor \
+    tzdata;
+
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
 RUN if php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then \
         if php -r 'exit(PHP_VERSION_ID >= 80300 ? 0 : 1);'; then \
@@ -50,13 +59,27 @@ RUN if php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then \
         echo 'Skipping cpx: requires PHP 8.2 or higher'; \
     fi
 
-RUN groupadd -f -g ${WWWGROUP} sail
+RUN groupadd --force --non-unique -g "${WWWGROUP}" sail
 RUN adduser -D -s /bin/sh -G sail -u 1337 sail
-RUN git config --global --add safe.directory ${WORKDIR}
+RUN git config --system --add safe.directory ${WORKDIR}
+
+# FPM workers must run as sail to match the mounted app owner.
+COPY zz-sail.conf /tmp/zz-sail.conf
+RUN case "$PHP_TAG" in \
+        *-fpm) cp /tmp/zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf ;; \
+    esac; \
+    rm -f /tmp/zz-sail.conf
 
 COPY start-container /usr/local/bin/start-container
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY php.ini /usr/local/etc/php/conf.d/99-sail.ini
+COPY xdebug2.ini xdebug3.ini /tmp/
+RUN if php -r 'exit(PHP_VERSION_ID < 70200 ? 0 : 1);'; then \
+        mv /tmp/xdebug2.ini /usr/local/etc/php/conf.d/zz-xdebug.ini; \
+    else \
+        mv /tmp/xdebug3.ini /usr/local/etc/php/conf.d/zz-xdebug.ini; \
+    fi; \
+    rm -f /tmp/xdebug2.ini /tmp/xdebug3.ini
 RUN chmod +x /usr/local/bin/start-container
 
 ENTRYPOINT ["start-container"]

@@ -158,6 +158,7 @@ test_just_install_caddy_cli_with_flags() {
   if [ -f "$TMP_DIR/compose.myapp.yml" ] \
     && grep -q 'context: ./runtimes/php' "$TMP_DIR/compose.myapp.yml" \
     && grep -q "PHP_TAG: '8.5-cli'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq "PHP_EXTENSIONS: '\${PHP_EXTENSIONS}'" "$TMP_DIR/compose.myapp.yml" \
     && grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
     && grep -q 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
     && ! grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \

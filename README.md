@@ -547,6 +547,20 @@ just exec --workdir /var/www/html my-app ls -la
 just exec --dry-run my-app php -v
 ```
 
+### Xdebug
+
+Xdebug is not installed by default. Install it through the `PHP_EXTENSIONS` build arg and rebuild the app image, then set the Xdebug mode via `SAIL_XDEBUG_MODE` (default `off`). The generated compose files expose these as `${PHP_EXTENSIONS}`, `${SAIL_XDEBUG_MODE}`, and `${SAIL_XDEBUG_CONFIG}`, which Compose resolves from the shell environment or the shared project `.env`; to configure Xdebug per service, edit that service's generated `compose.<service>.yml` (gitignored) or pass the variables only to that service's commands instead of adding them to the shared `.env`:
+
+```bash
+# Build only my-app with Xdebug and start it with the desired mode
+PHP_EXTENSIONS=xdebug SAIL_XDEBUG_MODE=develop,debug just build my-app
+PHP_EXTENSIONS=xdebug SAIL_XDEBUG_MODE=develop,debug just up -d my-app
+```
+
+The CLI and FPM app stubs pass `PHP_EXTENSIONS` as a build arg, and pass `XDEBUG_MODE` from `SAIL_XDEBUG_MODE` and `XDEBUG_CONFIG` from `SAIL_XDEBUG_CONFIG` (default `client_host=host.docker.internal`) as container env vars. PHP < 7.2 uses Xdebug 2 with `xdebug2.ini` (classic `remote_*` settings, port 9003); newer PHP uses `xdebug3.ini` (`xdebug.mode=${XDEBUG_MODE}`). The selected config is copied into the image as `zz-xdebug.ini` and is ignored when Xdebug is not installed; no manual compose volume mount is needed. Use `just debug <service> <artisan args...>` to run an Artisan command with `XDEBUG_TRIGGER=1` (Sail's `sail debug`).
+
+Xdebug 2 does not support `XDEBUG_MODE` or `XDEBUG_TRIGGER`: when installed, `xdebug2.ini` sets `xdebug.remote_enable=1`, so PHP processes attempt to connect to the debugger (the compose default `XDEBUG_CONFIG` also activates the session). Use `SAIL_XDEBUG_CONFIG="remote_host=... remote_port=..."` (Xdebug 2 ignores `client_host`); `just debug`'s `XDEBUG_TRIGGER` only applies to Xdebug 3. Rebuild the image after changing `PHP_EXTENSIONS` or `runtimes/php/xdebug2.ini`/`xdebug3.ini` (`just build <service>`), then recreate the app container (`just up -d <service>`).
+
 ### Network & Cleanup
 
 Use native Docker Compose commands for network/container inspection and cleanup (`just ps`, `just logs`, `just down`, `just docker-compose ...`). Lardo-specific helper commands (`network`, `clean`, `reset`, `stop-all`, `restart-all`, `add-host`, `remove-host`, `compose-files`) were removed from `justfile` and can be re-added when needed; see `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` for hosts management scripts.

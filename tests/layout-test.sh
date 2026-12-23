@@ -11,6 +11,9 @@ pass() { echo "PASS: $*"; PASS=$((PASS + 1)); }
 required_paths=(
   runtimes/php/Dockerfile
   runtimes/php/start-container
+  runtimes/php/zz-sail.conf
+  runtimes/php/xdebug2.ini
+  runtimes/php/xdebug3.ini
   runtimes/sail/7.4/Dockerfile
   runtimes/sail/8.x/Dockerfile
   proxy/caddy/Caddyfile
@@ -242,6 +245,113 @@ if [ -z "$nginx_fpm_diff" ]; then
   pass "nginx php-fpm http and tls stubs match except tls bits"
 else
   fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
+fi
+
+if grep -q 'PLAYWRIGHT_BROWSERS_PATH=0' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Eq '^[[:space:]]+bash[[:space:]]*\\?$' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets PLAYWRIGHT_BROWSERS_PATH and installs bash"
+else
+  fail "php runtime should set PLAYWRIGHT_BROWSERS_PATH=0 and install bash"
+fi
+
+if grep -Fq 'install-php-extensions $PHP_EXTENSIONS' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && ! grep -Fq 'ARG XDEBUG_MODE' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'PHP_VERSION_ID < 70200' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'mv /tmp/xdebug2.ini /usr/local/etc/php/conf.d/zz-xdebug.ini' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'mv /tmp/xdebug3.ini /usr/local/etc/php/conf.d/zz-xdebug.ini' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'xdebug.remote_enable=1' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
+  && grep -Fq 'xdebug.remote_host=host.docker.internal' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
+  && grep -Fq 'xdebug.remote_port=9003' "$REPO_ROOT/runtimes/php/xdebug2.ini" \
+  && grep -Fq 'xdebug.mode=${XDEBUG_MODE}' "$REPO_ROOT/runtimes/php/xdebug3.ini" \
+  && ! grep -Fq '[xdebug]' "$REPO_ROOT/runtimes/php/php.ini"; then
+  pass "php runtime installs PHP_EXTENSIONS and selects xdebug2/xdebug3 config"
+else
+  fail "php runtime should install PHP_EXTENSIONS and select xdebug config by PHP version"
+fi
+
+for stub in laravel.cli.stub laravel.fpm.stub; do
+  if [ "$(grep -Fc "XDEBUG_MODE: '\${SAIL_XDEBUG_MODE:-off}'" "$REPO_ROOT/stubs/apps/php/$stub")" -eq 1 ]; then
+    pass "php $stub passes XDEBUG_MODE env only"
+  else
+    fail "php $stub should pass XDEBUG_MODE as a runtime env var only"
+  fi
+done
+
+for variant in cli fpm; do
+  stub="$REPO_ROOT/stubs/apps/php/laravel.$variant.stub"
+  if grep -Fq "PHP_TAG: '{{PHP_VERSION}}-$variant'" "$stub" \
+    && grep -Fq "PHP_EXTENSIONS: '\${PHP_EXTENSIONS}'" "$stub" \
+    && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$stub" \
+    && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$stub"; then
+    pass "php $variant stub passes build args and WWW defaults"
+  else
+    fail "php $variant stub should pass PHP_TAG, PHP_EXTENSIONS, and WWWGROUP/WWWUSER defaults"
+  fi
+done
+
+if grep -Fq 'ARG WWWGROUP=1000' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'groupadd --force --non-unique -g "${WWWGROUP}" sail' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime defaults WWWGROUP and accepts an existing GID"
+else
+  fail "php runtime should default WWWGROUP=1000 and tolerate a colliding GID"
+fi
+
+if grep -Fq 'exec su-exec "${WWWUSER:-sail}" "$@"' "$REPO_ROOT/runtimes/php/start-container"; then
+  pass "php start-container falls back to sail user"
+else
+  fail "php start-container should fall back to sail when WWWUSER is unset"
+fi
+
+if grep -Fq 'chown -R sail:sail "$dir"' "$REPO_ROOT/runtimes/php/start-container" \
+  && grep -Fq 'chmod -R u+rwX "$dir"' "$REPO_ROOT/runtimes/php/start-container"; then
+  pass "php start-container makes storage and bootstrap/cache writable by sail"
+else
+  fail "php start-container should chown/chmod storage and bootstrap/cache for sail"
+fi
+
+if grep -Fq 'COPY zz-sail.conf /tmp/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq '*-fpm) cp /tmp/zz-sail.conf /usr/local/etc/php-fpm.d/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'rm -f /tmp/zz-sail.conf' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && ! grep -Fq -- '--mount' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'user = sail' "$REPO_ROOT/runtimes/php/zz-sail.conf" \
+  && grep -Fq 'group = sail' "$REPO_ROOT/runtimes/php/zz-sail.conf" \
+  && ! grep -Fq 'php-fpm.d/www.conf' "$REPO_ROOT/runtimes/php/start-container"; then
+  pass "php FPM pool user is configured at build time"
+else
+  fail "php FPM pool user should be configured via zz-sail.conf at build time without BuildKit-only mount"
+fi
+
+if grep -q 'git config --system --add safe.directory' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && ! grep -q 'git config --global' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets git safe.directory system-wide"
+else
+  fail "php runtime should use git config --system for safe.directory"
+fi
+
+if grep -q 'ENV TZ=UTC' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -q 'tzdata' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -q '/etc/localtime' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime sets UTC timezone"
+else
+  fail "php runtime should set UTC timezone (TZ, tzdata, localtime)"
+fi
+
+if [ "${LARDO_TEST_DOCKER_BUILD:-0}" = "1" ]; then
+  cli_image="lardo-layout-test-php-cli:$$"
+  fpm_image="lardo-layout-test-php-fpm:$$"
+  if docker build -q --build-arg PHP_TAG=8.3-cli -t "$cli_image" "$REPO_ROOT/runtimes/php" >/dev/null \
+    && docker run --rm --entrypoint sh "$cli_image" -c 'command -v bash >/dev/null && [ -f /usr/local/etc/php/conf.d/zz-xdebug.ini ] && [ ! -f /usr/local/etc/php-fpm.d/zz-sail.conf ] && ! php -v | grep -qi xdebug && [ "$(cat /etc/timezone)" = "UTC" ]'; then
+    pass "php cli image build smoke test"
+  else
+    fail "php cli image build smoke test"
+  fi
+  if docker build -q --build-arg PHP_TAG=8.3-fpm -t "$fpm_image" "$REPO_ROOT/runtimes/php" >/dev/null \
+    && docker run --rm --entrypoint sh "$fpm_image" -c 'php-fpm -t >/dev/null 2>&1 && [ -f /usr/local/etc/php/conf.d/zz-xdebug.ini ] && ! php -v | grep -qi xdebug && grep -q "^user = sail$" /usr/local/etc/php-fpm.d/zz-sail.conf && grep -q "^group = sail$" /usr/local/etc/php-fpm.d/zz-sail.conf'; then
+    pass "php fpm image build smoke test"
+  else
+    fail "php fpm image build smoke test"
+  fi
+  docker image rm -f "$cli_image" "$fpm_image" >/dev/null 2>&1 || true
 fi
 
 if [ "$FAIL" -gt 0 ]; then

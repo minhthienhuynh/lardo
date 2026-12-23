@@ -3,7 +3,7 @@
         context: ./runtimes/php
         dockerfile: Dockerfile
         args:
-            WWWGROUP: '${WWWGROUP}'
+            WWWGROUP: '${WWWGROUP:-1000}'
             WORKDIR: '/var/www/html'
             PHP_TAG: '{{PHP_VERSION}}-cli'
             NODE_VERSION: 22
@@ -15,7 +15,7 @@
     expose:
         - '8000'
     environment:
-        WWWUSER: '${WWWUSER}'
+        WWWUSER: '${WWWUSER:-1000}'
         LARAVEL_SAIL: 1
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
