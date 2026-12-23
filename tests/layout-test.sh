@@ -54,6 +54,7 @@ required_paths=(
   scripts/lib/tls-config.sh
   scripts/install.sh
   scripts/install/php.sh
+  scripts/install/rust.sh
 )
 
 for path in "${required_paths[@]}"; do

@@ -16,6 +16,7 @@ new_fixture() {
   cp "$REPO_ROOT/justfile.sail.dist" "$TMP_DIR/"
   cp -R "$REPO_ROOT/stubs/." "$TMP_DIR/stubs/"
   cp -R "$REPO_ROOT/scripts/." "$TMP_DIR/scripts/"
+  cp -R "$REPO_ROOT/runtimes" "$TMP_DIR/runtimes"
   cat > "$TMP_DIR/scripts/hosts/add.sh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "${FAKE_HOSTS_ARGS_FILE:?}"
@@ -45,6 +46,15 @@ run_just_with_input_from() {
   OUTPUT="$(cd "$cwd" && printf '%b' "$input" | PATH="$TMP_DIR/bin:$PATH" just --justfile "$TMP_DIR/justfile" "$@" 2>&1)"
   STATUS=$?
   set -e
+}
+
+create_rust_app() {
+  local app="$1"
+  mkdir -p "$TMP_DIR/apps/$app/src"
+  : > "$TMP_DIR/apps/$app/Cargo.toml"
+  : > "$TMP_DIR/apps/$app/src/main.rs"
+  : > "$TMP_DIR/apps/$app/src/app.rs"
+  : > "$TMP_DIR/apps/$app/package.json"
 }
 
 assert_status() {
@@ -628,6 +638,8 @@ test_just_install_help() {
     && printf '%s\n' "$OUTPUT" | grep -q -- '--force' \
     && printf '%s\n' "$OUTPUT" | grep -q -- '--tls' \
     && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--runtime=rust' \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--rust=<version>' \
     && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
     pass "$CASE: help printed"
   else
@@ -825,6 +837,225 @@ test_cert_remove_last_traefik_keeps_empty_tls_yml() {
   fi
 }
 
+test_just_install_rust_caddy_with_flags() {
+  CASE="just install Rust with flags creates compose, caddy site, and hosts entry"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --rust=1.99 --server=caddy --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/compose.myapp.yml" ] \
+    && grep -Fq 'context: ./runtimes/rust/1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq "RUST_VERSION: '1.99'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'SERVER_PORT: 8000' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'LARAVEL_SAIL: 1' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'SUPERVISOR_RUST_COMMAND: npm run dev:server' "$TMP_DIR/compose.myapp.yml" \
+    && ! grep -Eq '^[[:space:]]+ports:' "$TMP_DIR/compose.myapp.yml" \
+    && grep -q 'myapp.test:80' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && grep -q 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && ! grep -q 'tls internal' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: artifacts"
+  else
+    fail "$CASE: missing artifacts; output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_nginx_tls() {
+  CASE="just install Rust with nginx TLS uses reverse-proxy TLS stub"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --rust=1.99 --server=nginx --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/compose.myapp.yml" ] \
+    && grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'listen 443 ssl;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && grep -Fq 'proxy_pass http://myapp:8000$suffix;' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && ! grep -Fq 'fastcgi_pass' "$TMP_DIR/proxy/nginx/sites/myapp.conf" \
+    && [ -f "$TMP_DIR/proxy/nginx/certs/myapp.test.crt" ] \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: TLS reverse-proxy site"
+  else
+    fail "$CASE: wrong nginx TLS site; output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_traefik_tls() {
+  CASE="just install Rust with traefik TLS uses reverse-proxy TLS stub"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --server=traefik --tls --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/compose.myapp.yml" ] \
+    && grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq '        - websecure' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && grep -Fq 'tls: true' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && grep -Fq 'url: "http://myapp:8000"' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && [ -f "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] \
+    && grep -q 'certFile: /certs/myapp.test.crt' "$TMP_DIR/proxy/traefik/dynamic/tls.yml" \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: TLS router and cert"
+  else
+    fail "$CASE: wrong traefik TLS output; output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_defaults() {
+  CASE="just install Rust defaults to Rust 1.99 and caddy"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --domain=myapp.test
+  assert_status 0
+  if grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'context: ./runtimes/rust/1.99' "$TMP_DIR/compose.myapp.yml" \
+    && [ -f "$TMP_DIR/proxy/caddy/sites/myapp.conf" ] \
+    && ! printf '%s\n' "$OUTPUT" | grep -q '\[1.99\]'; then
+    pass "$CASE: defaults applied without prompt"
+  else
+    fail "$CASE: defaults not applied; output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_interactive_defaults() {
+  CASE="just install Rust interactive prompts default to Rust 1.99"
+  create_rust_app myapp
+  set +e
+  OUTPUT="$(cd "$TMP_DIR" && printf '\n\n\n' | LARDO_INTERACTIVE=always PATH="$TMP_DIR/bin:$PATH" just --justfile "$TMP_DIR/justfile" install myapp --runtime=rust 2>&1)"
+  STATUS=$?
+  set -e
+  assert_status 0
+  if grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq 'reverse_proxy myapp:8000' "$TMP_DIR/proxy/caddy/sites/myapp.conf" \
+    && printf '%s\n' "$OUTPUT" | grep -q 'Rust version \[1.99\]' \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: prompt defaults applied"
+  else
+    fail "$CASE: prompt defaults not applied; output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_validates_repo() {
+  CASE="just install Rust validates repository files"
+  local file
+  for file in Cargo.toml src/main.rs src/app.rs package.json; do
+    rm -rf "$TMP_DIR/apps/rustcheck"
+    create_rust_app rustcheck
+    rm -f "$TMP_DIR/apps/rustcheck/$file"
+    run_just_from "$TMP_DIR" install rustcheck --runtime=rust --rust=1.99 --server=caddy --domain=rustcheck.test
+    if [ "$STATUS" -ne 0 ] \
+      && printf '%s\n' "$OUTPUT" | grep -q "missing $file" \
+      && [ ! -e "$TMP_DIR/compose.rustcheck.yml" ]; then
+      pass "$CASE: missing $file"
+    else
+      fail "$CASE: expected missing $file; status=$STATUS output: $OUTPUT"
+    fi
+  done
+}
+
+test_just_install_rust_rejects_bad_version() {
+  CASE="just install Rust rejects invalid or missing runtime versions"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --rust=latest --server=caddy --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && printf '%s\n' "$OUTPUT" | grep -q 'invalid Rust version: latest' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: invalid version format"
+  else
+    fail "$CASE: expected invalid version error; status=$STATUS output: $OUTPUT"
+  fi
+
+  CASE="just install Rust rejects missing runtime directory"
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --rust=9.99 --server=caddy --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && printf '%s\n' "$OUTPUT" | grep -q 'Rust runtime not found: runtimes/rust/9.99/Dockerfile' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: missing runtime version"
+  else
+    fail "$CASE: expected missing version error; status=$STATUS output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_rejects_mode_and_bad_proxy_options() {
+  CASE="just install Rust rejects --mode and invalid no-cert combinations"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --mode=fpm --server=caddy --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && printf '%s\n' "$OUTPUT" | grep -q 'Rust runtime does not support --mode' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: --mode rejected"
+  else
+    fail "$CASE: expected --mode rejection; status=$STATUS output: $OUTPUT"
+  fi
+
+  CASE="just install Rust rejects --no-cert without --tls"
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --server=traefik --no-cert --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert requires --tls' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: --no-cert without --tls rejected"
+  else
+    fail "$CASE: expected --no-cert validation error; status=$STATUS output: $OUTPUT"
+  fi
+
+  CASE="just install Rust rejects --no-cert with nginx TLS"
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --server=nginx --tls --no-cert --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert is only supported with --server=traefik' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
+    pass "$CASE: --no-cert with nginx rejected"
+  else
+    fail "$CASE: expected --no-cert server validation; status=$STATUS output: $OUTPUT"
+  fi
+
+  CASE="just install Rust rejects unknown options"
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --unknown=value --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q 'unknown option: --unknown=value'; then
+    pass "$CASE: unknown option rejected"
+  else
+    fail "$CASE: expected unknown option error; status=$STATUS output: $OUTPUT"
+  fi
+}
+
+test_just_install_rust_refuses_existing_compose_and_proxy() {
+  CASE="just install Rust --force overwrites existing compose"
+  create_rust_app myapp
+  printf 'keep me\n' > "$TMP_DIR/compose.myapp.yml"
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --server=caddy --domain=myapp.test
+  if [ "$STATUS" -ne 0 ] && [ "$(cat "$TMP_DIR/compose.myapp.yml")" = "keep me" ]; then
+    pass "$CASE: refuses without --force"
+  else
+    fail "$CASE: expected refusal; status=$STATUS output: $OUTPUT"
+  fi
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --server=caddy --domain=myapp.test --force
+  assert_status 0
+  if grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && ! grep -q 'keep me' "$TMP_DIR/compose.myapp.yml"; then
+    pass "$CASE: replaces compose with --force"
+  else
+    fail "$CASE: compose not replaced"
+  fi
+
+  CASE="just install Rust refuses existing proxy config without --force"
+  create_rust_app proxyapp
+  mkdir -p "$TMP_DIR/proxy/caddy/sites"
+  printf 'keep site\n' > "$TMP_DIR/proxy/caddy/sites/proxyapp.conf"
+  run_just_from "$TMP_DIR" install proxyapp --runtime=rust --server=caddy --domain=proxyapp.test
+  if [ "$STATUS" -ne 0 ] \
+    && [ "$(cat "$TMP_DIR/proxy/caddy/sites/proxyapp.conf")" = "keep site" ] \
+    && [ ! -e "$TMP_DIR/compose.proxyapp.yml" ]; then
+    pass "$CASE: proxy config preserved and no compose created"
+  else
+    fail "$CASE: expected proxy refusal; status=$STATUS output: $OUTPUT"
+  fi
+  run_just_from "$TMP_DIR" install proxyapp --runtime=rust --server=caddy --domain=proxyapp.test --force
+  assert_status 0
+  if grep -q 'reverse_proxy proxyapp:8000' "$TMP_DIR/proxy/caddy/sites/proxyapp.conf" \
+    && grep -Fq 'image: proxyapp:rust-1.99' "$TMP_DIR/compose.proxyapp.yml"; then
+    pass "$CASE: proxy config replaced with --force"
+  else
+    fail "$CASE: proxy config not replaced"
+  fi
+}
+
 test_add_laravel_recipes_removed() {
   CASE="add-laravel recipes are removed"
   local name
@@ -888,6 +1119,15 @@ setup_tests=(
   test_cert_remove_last_traefik_keeps_empty_tls_yml
   test_just_install_rejects_nginx_runtime
   test_just_install_help
+  test_just_install_rust_caddy_with_flags
+  test_just_install_rust_nginx_tls
+  test_just_install_rust_traefik_tls
+  test_just_install_rust_defaults
+  test_just_install_rust_interactive_defaults
+  test_just_install_rust_validates_repo
+  test_just_install_rust_rejects_bad_version
+  test_just_install_rust_rejects_mode_and_bad_proxy_options
+  test_just_install_rust_refuses_existing_compose_and_proxy
   test_add_laravel_recipes_removed
 )
 

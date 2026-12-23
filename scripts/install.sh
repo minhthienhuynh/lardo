@@ -16,7 +16,7 @@ Usage: just install <service> [options]
 Set up an existing app repository in Lardo (generates compose, proxy config, hosts entry).
 
 Options:
-  --runtime=php              Runtime (default: php)
+  --runtime=php|rust         Runtime (default: php; Rust apps: --runtime=rust)
   --server=caddy|traefik|nginx Reverse proxy (default: caddy)
   --tls                      Enable HTTPS for Caddy (internal CA), Traefik, or Nginx (local cert)
   --no-cert                  With --server=traefik --tls: use Traefik's default cert (skip cert generation)
@@ -27,6 +27,9 @@ Options:
 Runtime options (PHP):
   --php=<version>            PHP version (default: 8.5)
   --mode=cli|fpm             PHP mode (default: cli; fpm requires --server=caddy or nginx)
+
+Runtime options (Rust):
+  --rust=<version>           Rust version (default: 1.99; no FPM mode)
 
 Missing values are prompted interactively when stdin is available.
 Set LARDO_INTERACTIVE=auto|always|never to control prompting.
