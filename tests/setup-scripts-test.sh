@@ -900,6 +900,25 @@ test_just_install_rust_traefik_tls() {
   fi
 }
 
+test_just_install_rust_traefik_tls_no_cert() {
+  CASE="just install Rust with traefik --tls --no-cert skips cert generation"
+  create_rust_app myapp
+  run_just_from "$TMP_DIR" install myapp --runtime=rust --server=traefik --tls --no-cert --domain=myapp.test
+  assert_status 0
+  if [ -f "$TMP_DIR/compose.myapp.yml" ] \
+    && grep -Fq 'image: myapp:rust-1.99' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq '        - websecure' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && grep -Fq 'tls: true' "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" \
+    && [ ! -e "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] \
+    && [ ! -e "$TMP_DIR/proxy/traefik/certs/myapp.test.key" ] \
+    && [ ! -e "$TMP_DIR/proxy/traefik/dynamic/tls.yml" ] \
+    && [ "$(tr '\n' ' ' < "$FAKE_HOSTS_ARGS_FILE")" = "myapp.test myapp " ]; then
+    pass "$CASE: default cert used, no files generated"
+  else
+    fail "$CASE: expected no cert generated; output: $OUTPUT"
+  fi
+}
+
 test_just_install_rust_defaults() {
   CASE="just install Rust defaults to Rust 1.99 and caddy"
   create_rust_app myapp
@@ -980,8 +999,10 @@ test_just_install_rust_rejects_mode_and_bad_proxy_options() {
   run_just_from "$TMP_DIR" install myapp --runtime=rust --mode=fpm --server=caddy --domain=myapp.test
   if [ "$STATUS" -ne 0 ] \
     && printf '%s\n' "$OUTPUT" | grep -q 'Rust runtime does not support --mode' \
-    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
-    pass "$CASE: --mode rejected"
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ] \
+    && [ ! -e "$TMP_DIR/proxy/caddy/sites/myapp.conf" ] \
+    && [ ! -e "$FAKE_HOSTS_ARGS_FILE" ]; then
+    pass "$CASE: --mode rejected with no artifacts"
   else
     fail "$CASE: expected --mode rejection; status=$STATUS output: $OUTPUT"
   fi
@@ -990,8 +1011,12 @@ test_just_install_rust_rejects_mode_and_bad_proxy_options() {
   run_just_from "$TMP_DIR" install myapp --runtime=rust --server=traefik --no-cert --domain=myapp.test
   if [ "$STATUS" -ne 0 ] \
     && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert requires --tls' \
-    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
-    pass "$CASE: --no-cert without --tls rejected"
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ] \
+    && [ ! -e "$TMP_DIR/proxy/traefik/dynamic/myapp.yml" ] \
+    && [ ! -e "$TMP_DIR/proxy/traefik/dynamic/tls.yml" ] \
+    && [ ! -e "$TMP_DIR/proxy/traefik/certs/myapp.test.crt" ] \
+    && [ ! -e "$FAKE_HOSTS_ARGS_FILE" ]; then
+    pass "$CASE: --no-cert without --tls rejected with no artifacts"
   else
     fail "$CASE: expected --no-cert validation error; status=$STATUS output: $OUTPUT"
   fi
@@ -1000,16 +1025,20 @@ test_just_install_rust_rejects_mode_and_bad_proxy_options() {
   run_just_from "$TMP_DIR" install myapp --runtime=rust --server=nginx --tls --no-cert --domain=myapp.test
   if [ "$STATUS" -ne 0 ] \
     && printf '%s\n' "$OUTPUT" | grep -q -- '--no-cert is only supported with --server=traefik' \
-    && [ ! -e "$TMP_DIR/compose.myapp.yml" ]; then
-    pass "$CASE: --no-cert with nginx rejected"
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ] \
+    && [ ! -e "$TMP_DIR/proxy/nginx/sites/myapp.conf" ] \
+    && [ ! -e "$TMP_DIR/proxy/nginx/certs/myapp.test.crt" ] \
+    && [ ! -e "$FAKE_HOSTS_ARGS_FILE" ]; then
+    pass "$CASE: --no-cert with nginx rejected with no artifacts"
   else
     fail "$CASE: expected --no-cert server validation; status=$STATUS output: $OUTPUT"
   fi
 
   CASE="just install Rust rejects unknown options"
   run_just_from "$TMP_DIR" install myapp --runtime=rust --unknown=value --domain=myapp.test
-  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q 'unknown option: --unknown=value'; then
-    pass "$CASE: unknown option rejected"
+  if [ "$STATUS" -ne 0 ] && printf '%s\n' "$OUTPUT" | grep -q 'unknown option: --unknown=value' \
+    && [ ! -e "$TMP_DIR/compose.myapp.yml" ] && [ ! -e "$FAKE_HOSTS_ARGS_FILE" ]; then
+    pass "$CASE: unknown option rejected with no artifacts"
   else
     fail "$CASE: expected unknown option error; status=$STATUS output: $OUTPUT"
   fi
@@ -1122,6 +1151,7 @@ setup_tests=(
   test_just_install_rust_caddy_with_flags
   test_just_install_rust_nginx_tls
   test_just_install_rust_traefik_tls
+  test_just_install_rust_traefik_tls_no_cert
   test_just_install_rust_defaults
   test_just_install_rust_interactive_defaults
   test_just_install_rust_validates_repo

@@ -1,5 +1,7 @@
 #!/usr/bin/env sh
 
+set -e
+
 if [ "$SUPERVISOR_RUST_USER" != "root" ] && [ "$SUPERVISOR_RUST_USER" != "sail" ]; then
     echo "You should set SUPERVISOR_RUST_USER to either 'sail' or 'root'." >&2
     exit 1
@@ -12,7 +14,11 @@ fi
 
 CARGO_HOME="${CARGO_HOME:-/home/sail/.cargo}"
 mkdir -p "$CARGO_HOME"
-chown sail:sail "$CARGO_HOME"
+if [ "$CARGO_HOME" = "/home/sail/.cargo" ]; then
+    chown sail:sail "$CARGO_HOME"
+else
+    chown -R sail:sail "$CARGO_HOME"
+fi
 
 if [ "$#" -gt 0 ]; then
     if [ "$SUPERVISOR_RUST_USER" = "root" ]; then

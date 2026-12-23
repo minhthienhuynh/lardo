@@ -304,7 +304,7 @@ fi
 
 if grep -Fq 'command=%(ENV_SUPERVISOR_RUST_COMMAND)s' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
   && grep -Fq 'user=%(ENV_SUPERVISOR_RUST_USER)s' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
-  && grep -Fq 'CARGO_HOME="/home/sail/.cargo"' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && grep -Fq 'CARGO_HOME="%(ENV_CARGO_HOME)s"' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
   && grep -Fq 'stopasgroup=true' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
   && grep -Fq 'killasgroup=true' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
   && grep -Fq 'stopwaitsecs=25' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
@@ -314,13 +314,22 @@ else
   fail "rust supervisord configuration is incomplete"
 fi
 
+if grep -Fq 'set -e' "$REPO_ROOT/runtimes/rust/1.99/start-container" \
+  && grep -Fq 'chown -R sail:sail "$CARGO_HOME"' "$REPO_ROOT/runtimes/rust/1.99/start-container"; then
+  pass "rust entrypoint fails fast and recursively owns custom CARGO_HOME"
+else
+  fail "rust entrypoint should fail fast and own custom CARGO_HOME recursively"
+fi
+
 if [ "${LARDO_TEST_DOCKER_BUILD:-0}" = "1" ]; then
   rust_image="lardo-layout-test-rust:$$"
   rust_collision_image="lardo-layout-test-rust-collision:$$"
   if docker build -q -t "$rust_image" "$REPO_ROOT/runtimes/rust/1.99" >/dev/null \
-    && docker run --rm --entrypoint sh "$rust_image" -c 'cargo --version >/dev/null && rustc --version >/dev/null && node --version >/dev/null && bash --version >/dev/null && git --version >/dev/null && git config --system --get-all safe.directory | grep -qx /var/www/html && [ "$(cat /etc/timezone)" = "UTC" ] && getent group sail | grep -q ":1000:" && [ "$(ls -ld "$CARGO_HOME" | awk "{print \$3}")" = "sail" ]' \
-    && [ "$(docker run --rm -e WWWUSER=1500 "$rust_image" sh -c 'test "$(id -u)" = "1500" && [ "$(ls -ld "$CARGO_HOME" | awk "{print \$3}")" = "sail" ] && id -u')" = "1500" ] \
-    && ! docker run --rm -e SUPERVISOR_RUST_USER=bad "$rust_image" true >/dev/null 2>&1; then
+    && docker run --rm --entrypoint sh "$rust_image" -c 'cargo --version >/dev/null && rustc --version >/dev/null && node --version >/dev/null && bash --version >/dev/null && git --version >/dev/null && git config --system --get-all safe.directory | grep -qx /var/www/html && [ "$(cat /etc/timezone)" = "UTC" ] && getent group sail | grep -q ":1000:" && [ "$(ls -ld "$CARGO_HOME" | awk "{print \$3}")" = "sail" ] && [ "$(ls -ld /home/sail | awk "{print \$3}")" = "sail" ]' \
+    && [ "$(docker run --rm -e WWWUSER=1500 "$rust_image" sh -c 'test "$(id -u)" = "1500" && [ "$(stat -c %u /home/sail)" = "1500" ] && [ "$(stat -c %u "$CARGO_HOME")" = "1500" ] && id -u')" = "1500" ] \
+    && docker run --rm -e WWWUSER=1500 -e CARGO_HOME=/tmp/custom-cargo "$rust_image" sh -c 'test "$(stat -c %u /tmp/custom-cargo)" = "$(id -u)"' \
+    && ! docker run --rm -e SUPERVISOR_RUST_USER=bad "$rust_image" true >/dev/null 2>&1 \
+    && ! docker run --rm -e WWWUSER=not-a-uid "$rust_image" true >/dev/null 2>&1; then
     pass "rust image build smoke test"
   else
     fail "rust image build smoke test"
