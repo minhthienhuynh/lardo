@@ -42,6 +42,7 @@ just add <service...>        # Generate compose.<service>.yml from stubs/service
 bash tests/docker-scripts-test.sh
 bash tests/setup-scripts-test.sh
 bash tests/layout-test.sh
+LARDO_TEST_DOCKER_BUILD=1 bash tests/layout-test.sh  # also build/smoke-test PHP images (optional)
 ```
 
 ## Architecture

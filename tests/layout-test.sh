@@ -277,6 +277,25 @@ for stub in laravel.cli.stub laravel.fpm.stub; do
   fi
 done
 
+for variant in cli fpm; do
+  stub="$REPO_ROOT/stubs/apps/php/laravel.$variant.stub"
+  if grep -Fq "PHP_TAG: '{{PHP_VERSION}}-$variant'" "$stub" \
+    && grep -Fq "PHP_EXTENSIONS: '\${PHP_EXTENSIONS}'" "$stub" \
+    && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$stub" \
+    && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$stub"; then
+    pass "php $variant stub passes build args and WWW defaults"
+  else
+    fail "php $variant stub should pass PHP_TAG, PHP_EXTENSIONS, and WWWGROUP/WWWUSER defaults"
+  fi
+done
+
+if grep -Fq 'ARG WWWGROUP=1000' "$REPO_ROOT/runtimes/php/Dockerfile" \
+  && grep -Fq 'groupadd --force --non-unique -g "${WWWGROUP}" sail' "$REPO_ROOT/runtimes/php/Dockerfile"; then
+  pass "php runtime defaults WWWGROUP and accepts an existing GID"
+else
+  fail "php runtime should default WWWGROUP=1000 and tolerate a colliding GID"
+fi
+
 if grep -Fq 'exec su-exec "${WWWUSER:-sail}" "$@"' "$REPO_ROOT/runtimes/php/start-container"; then
   pass "php start-container falls back to sail user"
 else
@@ -315,6 +334,24 @@ if grep -q 'ENV TZ=UTC' "$REPO_ROOT/runtimes/php/Dockerfile" \
   pass "php runtime sets UTC timezone"
 else
   fail "php runtime should set UTC timezone (TZ, tzdata, localtime)"
+fi
+
+if [ "${LARDO_TEST_DOCKER_BUILD:-0}" = "1" ]; then
+  cli_image="lardo-layout-test-php-cli:$$"
+  fpm_image="lardo-layout-test-php-fpm:$$"
+  if docker build -q --build-arg PHP_TAG=8.3-cli -t "$cli_image" "$REPO_ROOT/runtimes/php" >/dev/null \
+    && docker run --rm --entrypoint sh "$cli_image" -c 'command -v bash >/dev/null && [ -f /usr/local/etc/php/conf.d/zz-xdebug.ini ] && [ ! -f /usr/local/etc/php-fpm.d/zz-sail.conf ] && ! php -v | grep -qi xdebug && [ "$(cat /etc/timezone)" = "UTC" ]'; then
+    pass "php cli image build smoke test"
+  else
+    fail "php cli image build smoke test"
+  fi
+  if docker build -q --build-arg PHP_TAG=8.3-fpm -t "$fpm_image" "$REPO_ROOT/runtimes/php" >/dev/null \
+    && docker run --rm --entrypoint sh "$fpm_image" -c 'php-fpm -t >/dev/null 2>&1 && [ -f /usr/local/etc/php/conf.d/zz-xdebug.ini ] && ! php -v | grep -qi xdebug && grep -q "^user = sail$" /usr/local/etc/php-fpm.d/zz-sail.conf && grep -q "^group = sail$" /usr/local/etc/php-fpm.d/zz-sail.conf'; then
+    pass "php fpm image build smoke test"
+  else
+    fail "php fpm image build smoke test"
+  fi
+  docker image rm -f "$cli_image" "$fpm_image" >/dev/null 2>&1 || true
 fi
 
 if [ "$FAIL" -gt 0 ]; then

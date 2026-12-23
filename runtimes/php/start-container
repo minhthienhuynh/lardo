@@ -9,6 +9,7 @@ if [ ! -z "$WWWUSER" ]; then
     usermod -u $WWWUSER sail
 fi
 
+# The bind mount may not contain a Laravel app yet.
 for dir in "$WORKDIR/bootstrap/cache" "$WORKDIR/storage"; do
     if [ -d "$dir" ]; then
         chown -R sail:sail "$dir"

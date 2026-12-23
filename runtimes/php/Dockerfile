@@ -10,8 +10,9 @@ FROM node:${NODE_VERSION}-alpine AS node
 
 FROM php:${PHP_TAG}-alpine
 
+# Re-declared for the build-time FPM config selection below.
 ARG PHP_TAG
-ARG WWWGROUP
+ARG WWWGROUP=1000
 ARG WORKDIR=/var/www/html
 ARG PHP_EXTENSIONS=""
 
@@ -58,7 +59,7 @@ RUN if php -r 'exit(PHP_VERSION_ID >= 80200 ? 0 : 1);'; then \
         echo 'Skipping cpx: requires PHP 8.2 or higher'; \
     fi
 
-RUN groupadd -f -g ${WWWGROUP} sail
+RUN groupadd --force --non-unique -g "${WWWGROUP}" sail
 RUN adduser -D -s /bin/sh -G sail -u 1337 sail
 RUN git config --system --add safe.directory ${WORKDIR}
 
