@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+
+if [ "$SUPERVISOR_RUST_USER" != "root" ] && [ "$SUPERVISOR_RUST_USER" != "sail" ]; then
+    echo "You should set SUPERVISOR_RUST_USER to either 'sail' or 'root'." >&2
+    exit 1
+fi
+
+if [ -n "$WWWUSER" ] && [ "$(id -u sail)" != "$WWWUSER" ]; then
+    usermod -u "$WWWUSER" sail
+    chown -R sail:sail /home/sail
+fi
+
+CARGO_HOME="${CARGO_HOME:-/home/sail/.cargo}"
+mkdir -p "$CARGO_HOME"
+chown sail:sail "$CARGO_HOME"
+
+if [ "$#" -gt 0 ]; then
+    if [ "$SUPERVISOR_RUST_USER" = "root" ]; then
+        exec "$@"
+    else
+        exec gosu sail "$@"
+    fi
+else
+    exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
+fi
