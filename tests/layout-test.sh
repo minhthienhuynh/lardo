@@ -11,6 +11,9 @@ pass() { echo "PASS: $*"; PASS=$((PASS + 1)); }
 required_paths=(
   runtimes/php/Dockerfile
   runtimes/php/start-container
+  runtimes/rust/1.99/Dockerfile
+  runtimes/rust/1.99/start-container
+  runtimes/rust/1.99/supervisord.conf
   runtimes/sail/7.4/Dockerfile
   runtimes/sail/8.x/Dockerfile
   proxy/caddy/Caddyfile
@@ -20,6 +23,7 @@ required_paths=(
   stubs/apps/php/laravel.cli.stub
   stubs/apps/php/laravel.fpm.stub
   stubs/apps/php/laravel.sail.stub
+  stubs/apps/rust/laravel.stub
   stubs/services/mysql.stub
   stubs/services/redis.stub
   stubs/proxy/caddy/reverse-proxy.conf.stub
@@ -50,6 +54,7 @@ required_paths=(
   scripts/lib/tls-config.sh
   scripts/install.sh
   scripts/install/php.sh
+  scripts/install/rust.sh
 )
 
 for path in "${required_paths[@]}"; do
@@ -136,6 +141,24 @@ if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
   pass "compose generator smoke test"
 else
   fail "compose generator smoke test (domain=$domain)"
+fi
+
+domain=$(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/app-compose.sh" demo rust laravel 1.99 demo.test 1)
+if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
+  && grep -Fq 'context: ./runtimes/rust/1.99' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'image: demo:rust-1.99' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "RUST_VERSION: '1.99'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SERVER_PORT: 8000' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'LARAVEL_SAIL: 1' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SUPERVISOR_RUST_USER: sail' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SUPERVISOR_RUST_COMMAND: npm run dev:server' "$TMP_DIR/compose.demo.yml" \
+  && ! grep -Eq '^[[:space:]]+ports:' "$TMP_DIR/compose.demo.yml"; then
+  pass "rust compose generator smoke test"
+else
+  fail "rust compose generator smoke test (domain=$domain)"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-config.sh" demo demo.test stubs/proxy/caddy/reverse-proxy.conf.stub)
@@ -242,6 +265,82 @@ if [ -z "$nginx_fpm_diff" ]; then
   pass "nginx php-fpm http and tls stubs match except tls bits"
 else
   fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
+fi
+
+if grep -Fq 'ARG RUST_VERSION=1.99' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'ARG NODE_VERSION=24' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'FROM rust:${RUST_VERSION}-alpine' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'FROM node:${NODE_VERSION}-alpine AS node' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile"; then
+  pass "rust runtime uses Rust and Node Alpine base images"
+else
+  fail "rust runtime must use rust:\${RUST_VERSION}-alpine and node:\${NODE_VERSION}-alpine"
+fi
+
+if grep -Fq 'apk add --no-cache ca-certificates git gosu supervisor shadow bash tzdata' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'ENV CARGO_HOME=/home/sail/.cargo' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'ENV SUPERVISOR_RUST_COMMAND="npm run dev:server"' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'ENV TZ=UTC' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'git config --system --add safe.directory' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && ! grep -q 'git config --global' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile"; then
+  pass "rust runtime packages, env, timezone, and system git safe.directory"
+else
+  fail "rust runtime missing required packages/env/timezone/git configuration"
+fi
+
+if grep -Fq 'ARG WWWGROUP=1000' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'groupadd --force --non-unique -g "${WWWGROUP}" sail' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && grep -Fq 'useradd -ms /bin/bash --no-user-group -g sail -u 1337 sail' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile"; then
+  pass "rust runtime defaults WWWGROUP and accepts a colliding GID"
+else
+  fail "rust runtime should default WWWGROUP=1000 and tolerate a colliding GID"
+fi
+
+if ! grep -q 'laravel.com/install' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile" \
+  && ! grep -q 'LARAVEL_CLI' "$REPO_ROOT/runtimes/rust/1.99/Dockerfile"; then
+  pass "rust runtime has no Laravel CLI dependency"
+else
+  fail "rust runtime should not install Laravel CLI"
+fi
+
+if grep -Fq 'command=%(ENV_SUPERVISOR_RUST_COMMAND)s' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && grep -Fq 'user=%(ENV_SUPERVISOR_RUST_USER)s' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && grep -Fq 'CARGO_HOME="%(ENV_CARGO_HOME)s"' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && grep -Fq 'stopasgroup=true' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && grep -Fq 'killasgroup=true' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && grep -Fq 'stopwaitsecs=25' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf" \
+  && ! grep -q 'LARAVEL_SAIL' "$REPO_ROOT/runtimes/rust/1.99/supervisord.conf"; then
+  pass "rust supervisord runs configured command and shuts down process groups"
+else
+  fail "rust supervisord configuration is incomplete"
+fi
+
+if grep -Fq 'set -e' "$REPO_ROOT/runtimes/rust/1.99/start-container" \
+  && grep -Fq 'chown -R sail:sail "$CARGO_HOME"' "$REPO_ROOT/runtimes/rust/1.99/start-container"; then
+  pass "rust entrypoint fails fast and recursively owns custom CARGO_HOME"
+else
+  fail "rust entrypoint should fail fast and own custom CARGO_HOME recursively"
+fi
+
+if [ "${LARDO_TEST_DOCKER_BUILD:-0}" = "1" ]; then
+  rust_image="lardo-layout-test-rust:$$"
+  rust_collision_image="lardo-layout-test-rust-collision:$$"
+  if docker build -q -t "$rust_image" "$REPO_ROOT/runtimes/rust/1.99" >/dev/null \
+    && docker run --rm --entrypoint sh "$rust_image" -c 'cargo --version >/dev/null && rustc --version >/dev/null && node --version >/dev/null && bash --version >/dev/null && git --version >/dev/null && git config --system --get-all safe.directory | grep -qx /var/www/html && [ "$(cat /etc/timezone)" = "UTC" ] && getent group sail | grep -q ":1000:" && [ "$(ls -ld "$CARGO_HOME" | awk "{print \$3}")" = "sail" ] && [ "$(ls -ld /home/sail | awk "{print \$3}")" = "sail" ]' \
+    && [ "$(docker run --rm -e WWWUSER=1500 "$rust_image" sh -c 'test "$(id -u)" = "1500" && [ "$(stat -c %u /home/sail)" = "1500" ] && [ "$(stat -c %u "$CARGO_HOME")" = "1500" ] && id -u')" = "1500" ] \
+    && docker run --rm -e WWWUSER=1500 -e CARGO_HOME=/tmp/custom-cargo "$rust_image" sh -c 'test "$(stat -c %u /tmp/custom-cargo)" = "$(id -u)"' \
+    && ! docker run --rm -e SUPERVISOR_RUST_USER=bad "$rust_image" true >/dev/null 2>&1 \
+    && ! docker run --rm -e WWWUSER=not-a-uid "$rust_image" true >/dev/null 2>&1; then
+    pass "rust image build smoke test"
+  else
+    fail "rust image build smoke test"
+  fi
+  if docker build -q --build-arg WWWGROUP=0 -t "$rust_collision_image" "$REPO_ROOT/runtimes/rust/1.99" >/dev/null \
+    && docker run --rm --entrypoint sh "$rust_collision_image" -c 'getent group sail | grep -q ":0:"'; then
+    pass "rust image tolerates colliding GID"
+  else
+    fail "rust image should tolerate colliding GID"
+  fi
+  docker image rm -f "$rust_image" "$rust_collision_image" >/dev/null 2>&1 || true
 fi
 
 if [ "$FAIL" -gt 0 ]; then

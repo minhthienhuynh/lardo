@@ -286,7 +286,7 @@ test_just_maps_all_compose_subcommands() {
 test_just_exposes_full_sail_command_surface() {
   CASE="just exposes all Sail command names (explicit commands, aliases, and Compose fallbacks)"
   local names=(
-    php bin run docker-compose composer cpx artisan art a
+    php bin run docker-compose composer cpx cargo artisan art a
     debug test phpunit pest pint dusk dusk-fails tinker
     node npm npx pnpm pnpx yarn bun bunx
     mysql mariadb psql mongodb redis valkey
@@ -314,6 +314,18 @@ test_just_sail_tool_commands_map_to_exec() {
   done
 }
 
+test_just_cargo_maps_to_exec() {
+  CASE="just cargo maps to cargo exec"
+  run_just_from "$TMP_DIR" cargo blog test
+  assert_status 0
+  assert_args compose -f compose.app.yml -f compose.db.yml exec -u sail blog cargo test
+
+  CASE="just cargo forwards run arguments"
+  run_just_from "$TMP_DIR" cargo blog run -- migrate
+  assert_status 0
+  assert_args compose -f compose.app.yml -f compose.db.yml exec -u sail blog cargo run -- migrate
+}
+
 test_just_sail_requires_service_argument() {
   CASE="just artisan requires service argument"
   run_just_from "$TMP_DIR" artisan
@@ -337,6 +349,14 @@ test_just_sail_requires_service_argument() {
     pass "$CASE: missing command rejected"
   else
     fail "$CASE: expected error when command omitted, got args: $(cat "$FAKE_DOCKER_ARGS_FILE" 2>/dev/null || true)"
+  fi
+
+  CASE="just cargo requires service argument"
+  run_just_from "$TMP_DIR" cargo
+  if [ "$STATUS" -ne 0 ]; then
+    pass "$CASE: missing service rejected"
+  else
+    fail "$CASE: expected error when service omitted"
   fi
 }
 
@@ -560,6 +580,7 @@ test_just_help_lists_command_surface() {
     export images kill logs ls pause port ps publish pull push restart rm scale
     start stats stop top unpause up version volumes wait watch
     artisan php composer cpx bin run debug test phpunit pest pint dusk dusk-fails tinker
+    cargo "cargo <service> <args...>" "just cargo my-app test"
     node npm npx pnpm pnpx yarn bun bunx
     mysql mariadb psql mongodb redis valkey
     shell root-shell share open docker-compose
@@ -599,6 +620,7 @@ just_tests=(
   test_just_maps_all_compose_subcommands
   test_just_exposes_full_sail_command_surface
   test_just_sail_tool_commands_map_to_exec
+  test_just_cargo_maps_to_exec
   test_just_sail_requires_service_argument
   test_just_sail_artisan_commands_map_to_exec
   test_just_sail_extended_commands_map_to_exec

@@ -6,9 +6,9 @@ This file provides guidance to coding agents working with code in this repositor
 
 - `compose.*.yml` — generated service definitions (all join the `sail`/`proxy` network).
 - `proxy/` — live reverse-proxy configuration (`caddy/`, `nginx/`, `traefik/`); generated site/dynamic files stay gitignored locally.
-- `runtimes/` — container images (`php/`, `sail/7.4/`, `sail/8.x/`).
+- `runtimes/` — container images (`php/`, `rust/`, `sail/7.4/`, `sail/8.x/`).
 - `scripts/` — automation: `install.sh` dispatcher, `install/<runtime>.sh`, `generate/` generators, `certs/` TLS scripts, `hosts/` hosts-file scripts, `lib/` shared helpers.
-- `stubs/` — templates: `apps/<runtime>/` variant stubs (e.g. `apps/php/laravel.cli.stub`), `services/`, `proxy/{caddy,nginx,traefik}/`, plus `compose.stub` wrapper.
+- `stubs/` — templates: `apps/<runtime>/` variant stubs (e.g. `apps/php/laravel.cli.stub`, `apps/rust/laravel.stub`), `services/`, `proxy/{caddy,nginx,traefik}/`, plus `compose.stub` wrapper.
 - `justfile`, `justfile.compose.dist`, `justfile.sail.dist` — task runner (Compose + Sail surfaces).
 - `tests/` — regression suites (`docker-scripts-test.sh`, `setup-scripts-test.sh`, `layout-test.sh`).
 
@@ -29,13 +29,15 @@ just shell <service>                    # Interactive shell (bash > sh fallback)
 just exec [OPTIONS] <service> <cmd...>  # Raw Docker Compose exec (options before service)
 just artisan <service> <args...>        # Run php artisan as sail user
 just composer <service> <args...>       # Run composer as sail user
+just cargo <service> <args...>          # Run cargo as sail user
 just php <service> <args...>            # Run php as sail user
 just npm <service> <args...>            # Run npm as sail user
 just run <service> <command...>         # Run a command in app container (Sail semantics)
 just docker-compose <command> ...       # Raw Docker Compose wrapper escape hatch
 
 # Setting up apps and services (generates compose.<name>.yml + proxy config)
-just install <service> [--runtime=php] [--php=<ver>] [--mode=cli|fpm] [--server=caddy|traefik|nginx] [--tls] [--no-cert] [--force] [--domain=<domain>]
+just install <service> [--runtime=php|rust] [--php=<ver>] [--rust=<ver>] [--mode=cli|fpm] [--server=caddy|traefik|nginx] [--tls] [--no-cert] [--force] [--domain=<domain>]
+just install my-app --runtime=rust --rust=1.99 --server=caddy --domain=my-app.test
 just add <service...>        # Generate compose.<service>.yml from stubs/services/<service>.stub
 
 # Tests
@@ -64,8 +66,8 @@ The old exec wrapper script no longer exists; exec commands flow through `docker
 
 Existing app repos are set up via `just install` and service stubs via `just add`:
 
-1. `scripts/install.sh` — parses generic flags (`service`, `--runtime`) and dispatches to `scripts/install/<runtime>.sh`, forwarding runtime-specific flags; runtime installers parse their own flags and validate inputs (`scripts/install/php.sh` checks the existing repo at `${APP_CODE_PATH_HOST:-../www}/<service>` for `artisan` + `composer.json`)
-2. `scripts/lib/wrap-stub.sh` — shared helper that substitutes `{{SERVICE}}`/`{{PHP_VERSION}}`, wraps a stub in `stubs/compose.stub`, and refuses to overwrite an existing output file unless force is set (`render_template` lives in `scripts/lib/render-template.sh`; `validate.sh`/`prompt.sh` hold shared validation and prompt helpers; `scripts/lib/tls-config.sh` provides `write_traefik_tls_yml` used by the cert scripts)
+1. `scripts/install.sh` — parses generic flags (`service`, `--runtime`) and dispatches to `scripts/install/<runtime>.sh`, forwarding runtime-specific flags; runtime installers parse their own flags and validate inputs (`scripts/install/php.sh` checks the existing repo at `${APP_CODE_PATH_HOST:-../www}/<service>` for `artisan` + `composer.json`; `scripts/install/rust.sh` checks `Cargo.toml`, `src/main.rs`, `src/app.rs`, `package.json`, defaults to `--rust=1.99`, rejects `--mode`, and calls `install_app ... rust laravel ... cli`)
+2. `scripts/lib/wrap-stub.sh` — shared helper that substitutes `{{SERVICE}}`/`{{PHP_VERSION}}`/`{{RUST_VERSION}}`, wraps a stub in `stubs/compose.stub`, and refuses to overwrite an existing output file unless force is set (`render_template` lives in `scripts/lib/render-template.sh`; `validate.sh`/`prompt.sh` hold shared validation and prompt helpers; `scripts/lib/tls-config.sh` provides `write_traefik_tls_yml` used by the cert scripts)
 3. `scripts/generate/app-compose.sh` — runtime/variant-aware app compose generator (`app-compose.sh <service> <runtime> <variant> <version> [domain] [force]`) using `stubs/apps/<runtime>/<variant>.stub`
 4. `scripts/generate/service-compose.sh` — `just add <service...>` generator using `stubs/services/<service>.stub`
 5. `scripts/generate/caddy-config.sh` — `caddy-config.sh <service> <domain> [stub]` generates `proxy/caddy/sites/<name>.conf`; stubs are `reverse-proxy.conf.stub`/`php-fpm.conf.stub` (HTTP, `{{DOMAIN}}:80`, fixed backend `{{SERVICE}}:8000` / `{{SERVICE}}:9000`) and `reverse-proxy-tls.conf.stub`/`php-fpm-tls.conf.stub` (bare `{{DOMAIN}}` + `tls internal`); it renders only `SERVICE`/`DOMAIN`
@@ -85,6 +87,14 @@ Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INST
 - **CLI mode**: `PHP_TAG=8.5-cli`, exposes port 8000, `SUPERVISOR_PHP_COMMAND=artisan serve`
 - **FPM mode**: `PHP_TAG=8.5-fpm`, exposes port 9000, `SUPERVISOR_PHP_COMMAND=php-fpm -F`
 
+### Rust runtime (`runtimes/rust/1.99/`)
+
+Single multi-stage Alpine build: final image `rust:${RUST_VERSION}-alpine` (default `1.99`), with Node 24 copied from `node:${NODE_VERSION}-alpine` so `npm` is available. Installs `ca-certificates`, `git`, `gosu`, `supervisor`, `shadow`, `bash`, and `tzdata`; sets `TZ=UTC` and `CARGO_HOME=/home/sail/.cargo`; registers the workspace in system `git safe.directory`. Creates user `sail` (uid 1337) with `WWWGROUP` default `1000` using a non-unique group so host GIDs that already exist in Alpine do not fail the build, and `chown`s `/home/sail` to `sail:sail`.
+
+`start-container` validates `SUPERVISOR_RUST_USER` is `sail` or `root`, remaps the `sail` UID to `WWWUSER` when provided (re-chowning `/home/sail`), ensures `CARGO_HOME` exists and is owned by `sail`, then executes passed arguments via `gosu sail` (or directly for `root`) or starts supervisord. `supervisord.conf` runs one `[program:rust]` as `SUPERVISOR_RUST_USER` in `WORKDIR` with `HOME=/home/sail`, `CARGO_HOME=/home/sail/.cargo`, stdout/stderr logs, and process-group shutdown (`stopasgroup`, `killasgroup`, `stopwaitsecs=25`).
+
+`stubs/apps/rust/laravel.stub` mounts `${APP_CODE_PATH_HOST}/<service>` at `/var/www/html`, exposes port `8000` only (`expose`, no host `ports`), and sets `LARAVEL_SAIL=1`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8000`, `SUPERVISOR_RUST_USER=sail`, and `SUPERVISOR_RUST_COMMAND="npm run dev:server"`. There is no FPM mode or Rust-specific TLS stub; `--tls` reuses the existing Caddy/Nginx/Traefik reverse-proxy TLS stubs and `--no-cert` remains Traefik-only. `just cargo <service> <args...>` runs `cargo` as `${APP_USER:-sail}`; `just npm` and `just run` cover manual Node and server commands. Dependencies (`npm install`), queue worker, scheduler, and Vite are not started automatically.
+
 ### Reverse proxy — one proxy at a time
 
 **Traefik** (`compose.traefik.yml`): Docker socket mounted for auto-discovery via labels. Dynamic file config in `proxy/traefik/dynamic/` via `--providers.file.directory=/dynamic`. Traefik is CLI-only (`--mode=cli`; FPM is rejected — use Caddy/Nginx). Entrypoints `web` (HTTP) and `websecure` (HTTPS); no global HTTP→HTTPS redirect — per-app routers choose the entrypoint (`just install --server=traefik --mode=cli --tls` for HTTPS). Backend port is fixed at `{{SERVICE}}:8000`. TLS certs loaded from `proxy/traefik/dynamic/tls.yml` with certs mounted at `/certs`. Dashboard at `https://dashboard.traefik.test` (entrypoint `websecure`, basic auth; the old `DASHBOARD_PORT` mapping was removed since `api.insecure=false`). Uses Traefik's default cert unless a cert for `dashboard.traefik.test` is generated.
@@ -95,7 +105,7 @@ Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INST
 
 ### Container user model
 
-The `sail` user (uid 1337) runs PHP inside containers. Sail-style recipes (`artisan`, `php`, `shell`, ...) pass `-u ${APP_USER:-sail}` (default `sail`); raw `just exec` passes no user unless you specify `-u`. Permissions are set in `start-container` which `chown`s the working directory to `sail:sail`.
+The `sail` user (uid 1337) runs PHP and Rust runtime processes inside containers. Sail-style recipes (`artisan`, `php`, `cargo`, `npm`, `shell`, ...) pass `-u ${APP_USER:-sail}` (default `sail`); raw `just exec` passes no user unless you specify `-u`. Runtime `start-container` scripts prepare permissions: the PHP entrypoint adjusts `storage`/`bootstrap/cache` and `/.composer`, while the Rust entrypoint remaps `sail` to `WWWUSER` when set and `chown`s `/home/sail` and `CARGO_HOME` to `sail`.
 
 ### Generated files are gitignored
 
@@ -130,8 +140,9 @@ Copy `.env.example` to `.env`. Key variables:
 | `scripts/docker-compose.sh` | Thin wrapper loading all compose files and forwarding Docker Compose args |
 | `scripts/install.sh` | `just install` flag/prompt parser and runtime dispatcher |
 | `scripts/install/php.sh` | PHP/Laravel repo validation and generator pipeline |
+| `scripts/install/rust.sh` | Rust/Laravel repo validation and generator pipeline |
 | `scripts/lib/install-common.sh` | Shared install helpers (`resolve_domain`, `resolve_server`, `validate_runtime_version`, `resolve_repo_dir`, `require_repo_dir`, `require_repo_file`, `proxy_stub`, `validate_proxy_options`, `apply_proxy_config`, `install_app`) |
-| `scripts/lib/wrap-stub.sh` | Shared stub-to-compose wrapper helper |
+| `scripts/lib/wrap-stub.sh` | Shared stub-to-compose wrapper helper (renders `SERVICE`/`PHP_VERSION`/`RUST_VERSION`) |
 | `scripts/lib/render-template.sh` | Literal `{{KEY}}` template renderer |
 | `scripts/lib/validate.sh` | Shared service/domain validation helpers |
 | `scripts/lib/prompt.sh` | Shared prompt and domain-default helpers |
@@ -144,9 +155,12 @@ Copy `.env.example` to `.env`. Key variables:
 | `scripts/certs/remove.sh` | Local TLS cert remover (updates Traefik `tls.yml`; missing cert exits 0; dedupes shared `--out`) |
 | `scripts/lib/tls-config.sh` | Shared Traefik `tls.yml` writer (`write_traefik_tls_yml`) |
 | `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` | Hosts file management scripts (no `just` recipes currently) |
-| `stubs/` | Templates: `apps/php/`, `services/`, `proxy/` |
+| `stubs/` | Templates: `apps/php/`, `apps/rust/`, `services/`, `proxy/` |
 | `runtimes/php/Dockerfile` | Single multi-stage PHP build with opt-in extensions |
 | `runtimes/php/start-container` | Container entrypoint script |
+| `runtimes/rust/1.99/Dockerfile` | Rust + Node Alpine runtime image |
+| `runtimes/rust/1.99/start-container` | Rust entrypoint with user validation/remap and `CARGO_HOME` setup |
+| `runtimes/rust/1.99/supervisord.conf` | Supervisord program for `npm run dev:server` |
 | `runtimes/sail/` | Sail 7.4 and 8.x runtime images |
 | `proxy/` | Caddy, Nginx, and Traefik proxy configurations |
 | `compose.traefik.yml` | Traefik reverse proxy service definition |

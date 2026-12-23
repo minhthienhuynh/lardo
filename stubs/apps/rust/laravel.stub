@@ -1,0 +1,23 @@
+{{SERVICE}}:
+    build:
+        context: ./runtimes/rust/{{RUST_VERSION}}
+        dockerfile: Dockerfile
+        args:
+            WWWGROUP: '${WWWGROUP:-1000}'
+            RUST_VERSION: '{{RUST_VERSION}}'
+    image: {{SERVICE}}:rust-{{RUST_VERSION}}
+    extra_hosts:
+        - 'host.docker.internal:host-gateway'
+    expose:
+        - '8000'
+    environment:
+        WWWUSER: '${WWWUSER:-1000}'
+        LARAVEL_SAIL: 1
+        SERVER_HOST: 0.0.0.0
+        SERVER_PORT: 8000
+        SUPERVISOR_RUST_USER: sail
+        SUPERVISOR_RUST_COMMAND: npm run dev:server
+    volumes:
+        - '${APP_CODE_PATH_HOST}/{{SERVICE}}:/var/www/html'
+    networks:
+        - sail
