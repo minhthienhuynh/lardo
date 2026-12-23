@@ -6,9 +6,9 @@ This file provides guidance to coding agents working with code in this repositor
 
 - `compose.*.yml` — generated service definitions (all join the `sail`/`proxy` network).
 - `proxy/` — live reverse-proxy configuration (`caddy/`, `nginx/`, `traefik/`); generated site/dynamic files stay gitignored locally.
-- `runtimes/` — container images (`php/`, `sail/7.4/`, `sail/8.x/`).
+- `runtimes/` — container images (`php/`, `go/1.27/`, `sail/7.4/`, `sail/8.x/`).
 - `scripts/` — automation: `install.sh` dispatcher, `install/<runtime>.sh`, `generate/` generators, `certs/` TLS scripts, `hosts/` hosts-file scripts, `lib/` shared helpers.
-- `stubs/` — templates: `apps/<runtime>/` variant stubs (e.g. `apps/php/laravel.cli.stub`), `services/`, `proxy/{caddy,nginx,traefik}/`, plus `compose.stub` wrapper.
+- `stubs/` — templates: `apps/<runtime>/` variant stubs (e.g. `apps/php/laravel.cli.stub`, `apps/go/laravel.stub`), `services/`, `proxy/{caddy,nginx,traefik}/`, plus `compose.stub` wrapper.
 - `justfile`, `justfile.compose.dist`, `justfile.sail.dist` — task runner (Compose + Sail surfaces).
 - `tests/` — regression suites (`docker-scripts-test.sh`, `setup-scripts-test.sh`, `layout-test.sh`).
 
@@ -32,10 +32,11 @@ just composer <service> <args...>       # Run composer as sail user
 just php <service> <args...>            # Run php as sail user
 just npm <service> <args...>            # Run npm as sail user
 just run <service> <command...>         # Run a command in app container (Sail semantics)
+just go <service> <args...>             # Run `go` in a Go app container
 just docker-compose <command> ...       # Raw Docker Compose wrapper escape hatch
 
 # Setting up apps and services (generates compose.<name>.yml + proxy config)
-just install <service> [--runtime=php] [--php=<ver>] [--mode=cli|fpm] [--server=caddy|traefik|nginx] [--tls] [--no-cert] [--force] [--domain=<domain>]
+just install <service> [--runtime=php|go] [--php=<ver>] [--go=<ver>] [--mode=cli|fpm] [--server=caddy|traefik|nginx] [--tls] [--no-cert] [--force] [--domain=<domain>]
 just add <service...>        # Generate compose.<service>.yml from stubs/services/<service>.stub
 
 # Tests
@@ -64,8 +65,8 @@ The old exec wrapper script no longer exists; exec commands flow through `docker
 
 Existing app repos are set up via `just install` and service stubs via `just add`:
 
-1. `scripts/install.sh` — parses generic flags (`service`, `--runtime`) and dispatches to `scripts/install/<runtime>.sh`, forwarding runtime-specific flags; runtime installers parse their own flags and validate inputs (`scripts/install/php.sh` checks the existing repo at `${APP_CODE_PATH_HOST:-../www}/<service>` for `artisan` + `composer.json`)
-2. `scripts/lib/wrap-stub.sh` — shared helper that substitutes `{{SERVICE}}`/`{{PHP_VERSION}}`, wraps a stub in `stubs/compose.stub`, and refuses to overwrite an existing output file unless force is set (`render_template` lives in `scripts/lib/render-template.sh`; `validate.sh`/`prompt.sh` hold shared validation and prompt helpers; `scripts/lib/tls-config.sh` provides `write_traefik_tls_yml` used by the cert scripts)
+1. `scripts/install.sh` — parses generic flags (`service`, `--runtime`) and dispatches to `scripts/install/<runtime>.sh`, forwarding runtime-specific flags; runtime installers parse their own flags and validate inputs (`scripts/install/php.sh` checks the existing repo at `${APP_CODE_PATH_HOST:-../www}/<service>` for `artisan` + `composer.json`; `scripts/install/go.sh` checks for `go.mod`, `main.go`, `bootstrap/app.go`, `package.json` and requires `runtimes/go/<version>/Dockerfile`)
+2. `scripts/lib/wrap-stub.sh` — shared helper that substitutes `{{SERVICE}}`/`{{PHP_VERSION}}`/`{{GO_VERSION}}`, wraps a stub in `stubs/compose.stub`, and refuses to overwrite an existing output file unless force is set (`render_template` lives in `scripts/lib/render-template.sh`; `validate.sh`/`prompt.sh` hold shared validation and prompt helpers; `scripts/lib/tls-config.sh` provides `write_traefik_tls_yml` used by the cert scripts)
 3. `scripts/generate/app-compose.sh` — runtime/variant-aware app compose generator (`app-compose.sh <service> <runtime> <variant> <version> [domain] [force]`) using `stubs/apps/<runtime>/<variant>.stub`
 4. `scripts/generate/service-compose.sh` — `just add <service...>` generator using `stubs/services/<service>.stub`
 5. `scripts/generate/caddy-config.sh` — `caddy-config.sh <service> <domain> [stub]` generates `proxy/caddy/sites/<name>.conf`; stubs are `reverse-proxy.conf.stub`/`php-fpm.conf.stub` (HTTP, `{{DOMAIN}}:80`, fixed backend `{{SERVICE}}:8000` / `{{SERVICE}}:9000`) and `reverse-proxy-tls.conf.stub`/`php-fpm-tls.conf.stub` (bare `{{DOMAIN}}` + `tls internal`); it renders only `SERVICE`/`DOMAIN`
@@ -85,6 +86,12 @@ Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INST
 - **CLI mode**: `PHP_TAG=8.5-cli`, exposes port 8000, `SUPERVISOR_PHP_COMMAND=artisan serve`
 - **FPM mode**: `PHP_TAG=8.5-fpm`, exposes port 9000, `SUPERVISOR_PHP_COMMAND=php-fpm -F`
 
+### Go runtime (`runtimes/go/<version>/`)
+
+`scripts/install/go.sh` installs a Sail-style Go app (`just install <service> --runtime=go --go=<ver> --server=caddy|traefik|nginx`). It defaults `--go=1.27` (validated as `X.Y`), requires `runtimes/go/<version>/Dockerfile`, validates the repo for `go.mod`, `main.go`, `bootstrap/app.go`, and `package.json`, generates `compose.<service>.yml` from `stubs/apps/go/laravel.stub` via `scripts/generate/app-compose.sh <service> go laravel <version>`, and reuses `apply_proxy_config` with mode `cli`. There is no FPM mode; `--tls` reuses the existing Caddy/Traefik/Nginx proxy TLS stubs (TLS terminates at the proxy, no Go-specific stub).
+
+The container (`runtimes/go/1.27/`: `Dockerfile`, `start-container`, `supervisord.conf`) runs a single supervisor program (`SUPERVISOR_GO_COMMAND`, default `npm run dev:server`) as `sail`. The Go app listens on `SERVER_HOST=0.0.0.0` / `SERVER_PORT=8000`, and the compose stub exposes port 8000 only (no published app port, no Vite, queue worker, `socat`, or `laravel dev`). The compose stub also sets `LARAVEL_SAIL=1` so `laravel-vite-plugin` binds Vite to `0.0.0.0` when run manually. The image does not include the Laravel CLI; use `just go <service> <args...>` to run the Go toolchain (e.g. `just go my-app test ./...`), or `just run my-app go run . <command>` to run an app command.
+
 ### Reverse proxy — one proxy at a time
 
 **Traefik** (`compose.traefik.yml`): Docker socket mounted for auto-discovery via labels. Dynamic file config in `proxy/traefik/dynamic/` via `--providers.file.directory=/dynamic`. Traefik is CLI-only (`--mode=cli`; FPM is rejected — use Caddy/Nginx). Entrypoints `web` (HTTP) and `websecure` (HTTPS); no global HTTP→HTTPS redirect — per-app routers choose the entrypoint (`just install --server=traefik --mode=cli --tls` for HTTPS). Backend port is fixed at `{{SERVICE}}:8000`. TLS certs loaded from `proxy/traefik/dynamic/tls.yml` with certs mounted at `/certs`. Dashboard at `https://dashboard.traefik.test` (entrypoint `websecure`, basic auth; the old `DASHBOARD_PORT` mapping was removed since `api.insecure=false`). Uses Traefik's default cert unless a cert for `dashboard.traefik.test` is generated.
@@ -95,7 +102,7 @@ Single multi-stage Alpine build. PHP extensions are opt-in via build args (`INST
 
 ### Container user model
 
-The `sail` user (uid 1337) runs PHP inside containers. Sail-style recipes (`artisan`, `php`, `shell`, ...) pass `-u ${APP_USER:-sail}` (default `sail`); raw `just exec` passes no user unless you specify `-u`. Permissions are set in `start-container` which `chown`s the working directory to `sail:sail`.
+The `sail` user (uid 1337) runs app processes inside containers (PHP and Go runtimes). Sail-style recipes (`artisan`, `php`, `shell`, ...) pass `-u ${APP_USER:-sail}` (default `sail`) through `scripts/lib/sail-exec.sh`, which inserts `COLORTERM` right after `exec` when set, adds `-T` when stdin is not a TTY (and always for `artisan schedule:run`), and checks PHP >= 8.2 for `cpx`; raw `just exec` passes no user and adds neither flag unless you specify them. Permissions are set in `start-container` which `chown`s the working directory to `sail:sail`.
 
 ### Generated files are gitignored
 
@@ -130,6 +137,7 @@ Copy `.env.example` to `.env`. Key variables:
 | `scripts/docker-compose.sh` | Thin wrapper loading all compose files and forwarding Docker Compose args |
 | `scripts/install.sh` | `just install` flag/prompt parser and runtime dispatcher |
 | `scripts/install/php.sh` | PHP/Laravel repo validation and generator pipeline |
+| `scripts/install/go.sh` | Go/Laravel repo validation and generator pipeline |
 | `scripts/lib/install-common.sh` | Shared install helpers (`resolve_domain`, `resolve_server`, `validate_runtime_version`, `resolve_repo_dir`, `require_repo_dir`, `require_repo_file`, `proxy_stub`, `validate_proxy_options`, `apply_proxy_config`, `install_app`) |
 | `scripts/lib/wrap-stub.sh` | Shared stub-to-compose wrapper helper |
 | `scripts/lib/render-template.sh` | Literal `{{KEY}}` template renderer |
@@ -143,10 +151,12 @@ Copy `.env.example` to `.env`. Key variables:
 | `scripts/certs/create.sh` | Local TLS cert generator (mkcert or openssl) for Nginx and Traefik (writes Traefik `tls.yml` only for the default `proxy/traefik/certs` mount; `--out` elsewhere skips it) |
 | `scripts/certs/remove.sh` | Local TLS cert remover (updates Traefik `tls.yml`; missing cert exits 0; dedupes shared `--out`) |
 | `scripts/lib/tls-config.sh` | Shared Traefik `tls.yml` writer (`write_traefik_tls_yml`) |
+| `scripts/lib/sail-exec.sh` | Sail-compatible exec helper (`-u`, `-e`, non-TTY/forced `-T`, `COLORTERM`, `--php-min`) |
 | `scripts/hosts/add.sh` / `scripts/hosts/remove.sh` | Hosts file management scripts (no `just` recipes currently) |
-| `stubs/` | Templates: `apps/php/`, `services/`, `proxy/` |
+| `stubs/` | Templates: `apps/php/`, `apps/go/`, `services/`, `proxy/` |
 | `runtimes/php/Dockerfile` | Single multi-stage PHP build with opt-in extensions |
 | `runtimes/php/start-container` | Container entrypoint script |
+| `runtimes/go/1.27/` | Single-process Go server runtime (`Dockerfile`, `start-container`, `supervisord.conf`) |
 | `runtimes/sail/` | Sail 7.4 and 8.x runtime images |
 | `proxy/` | Caddy, Nginx, and Traefik proxy configurations |
 | `compose.traefik.yml` | Traefik reverse proxy service definition |

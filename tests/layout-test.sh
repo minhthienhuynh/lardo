@@ -13,6 +13,9 @@ required_paths=(
   runtimes/php/start-container
   runtimes/sail/7.4/Dockerfile
   runtimes/sail/8.x/Dockerfile
+  runtimes/go/1.27/Dockerfile
+  runtimes/go/1.27/start-container
+  runtimes/go/1.27/supervisord.conf
   proxy/caddy/Caddyfile
   proxy/nginx/sites/00-upgrade-map.conf
   proxy/traefik/dynamic/.gitkeep
@@ -20,6 +23,7 @@ required_paths=(
   stubs/apps/php/laravel.cli.stub
   stubs/apps/php/laravel.fpm.stub
   stubs/apps/php/laravel.sail.stub
+  stubs/apps/go/laravel.stub
   stubs/services/mysql.stub
   stubs/services/redis.stub
   stubs/proxy/caddy/reverse-proxy.conf.stub
@@ -48,8 +52,10 @@ required_paths=(
   scripts/lib/prompt.sh
   scripts/lib/install-common.sh
   scripts/lib/tls-config.sh
+  scripts/lib/sail-exec.sh
   scripts/install.sh
   scripts/install/php.sh
+  scripts/install/go.sh
 )
 
 for path in "${required_paths[@]}"; do
@@ -138,6 +144,23 @@ else
   fail "compose generator smoke test (domain=$domain)"
 fi
 
+domain=$(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/app-compose.sh" demo go laravel 1.27 demo.test 1)
+if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
+  && grep -Fq 'context: ./runtimes/go/1.27' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'image: demo:go-1.27' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "GO_VERSION: '1.27'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SERVER_PORT: 8000' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'LARAVEL_SAIL: 1' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SUPERVISOR_GO_COMMAND: npm run dev:server' "$TMP_DIR/compose.demo.yml" \
+  && ! grep -Eq '^[[:space:]]+ports:' "$TMP_DIR/compose.demo.yml"; then
+  pass "go compose generator smoke test"
+else
+  fail "go compose generator smoke test (domain=$domain)"
+fi
+
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-config.sh" demo demo.test stubs/proxy/caddy/reverse-proxy.conf.stub)
 if [ -f "$TMP_DIR/proxy/caddy/sites/demo.conf" ] \
   && grep -q 'demo.test:80' "$TMP_DIR/proxy/caddy/sites/demo.conf" \
@@ -183,6 +206,42 @@ if [ -f "$TMP_DIR/proxy/nginx/sites/demo.conf" ] \
   pass "nginx tls generator smoke test"
 else
   fail "nginx tls generator smoke test"
+fi
+
+if ! grep -q 'laravel.com/install' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && ! grep -q 'LARAVEL_CLI' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && ! grep -q 'xz-utils' "$REPO_ROOT/runtimes/go/1.27/Dockerfile"; then
+  pass "go runtime has no Laravel CLI dependency"
+else
+  fail "go runtime should not install Laravel CLI"
+fi
+
+if ! grep -q 'LARAVEL_SAIL' "$REPO_ROOT/runtimes/go/1.27/supervisord.conf"; then
+  pass "go supervisord has no Laravel-specific env"
+else
+  fail "go supervisord should not set LARAVEL_SAIL"
+fi
+
+if grep -q 'git config --system --add safe.directory' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && ! grep -q 'git config --global' "$REPO_ROOT/runtimes/go/1.27/Dockerfile"; then
+  pass "go runtime sets git safe.directory system-wide"
+else
+  fail "go runtime should use git config --system for safe.directory"
+fi
+
+if grep -q 'ENV TZ=UTC' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && grep -q 'tzdata' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && grep -q '/etc/localtime' "$REPO_ROOT/runtimes/go/1.27/Dockerfile"; then
+  pass "go runtime sets UTC timezone"
+else
+  fail "go runtime should set UTC timezone (TZ, tzdata, localtime)"
+fi
+
+if grep -Fq 'ARG WWWGROUP=1000' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && grep -Fq 'groupadd --force --non-unique -g "${WWWGROUP}" sail' "$REPO_ROOT/runtimes/go/1.27/Dockerfile"; then
+  pass "go runtime defaults WWWGROUP and accepts an existing GID"
+else
+  fail "go runtime should default WWWGROUP=1000 and tolerate a colliding GID"
 fi
 
 if grep -q 'map $http_upgrade $connection_upgrade' "$REPO_ROOT/proxy/nginx/sites/00-upgrade-map.conf"; then
@@ -242,6 +301,24 @@ if [ -z "$nginx_fpm_diff" ]; then
   pass "nginx php-fpm http and tls stubs match except tls bits"
 else
   fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
+fi
+
+if [ "${LARDO_TEST_DOCKER_BUILD:-0}" = "1" ]; then
+  go_image="lardo-layout-test-go:$$"
+  go_collision_image="lardo-layout-test-go-collision:$$"
+  if docker build -q -t "$go_image" "$REPO_ROOT/runtimes/go/1.27" >/dev/null \
+    && docker run --rm --entrypoint sh "$go_image" -c 'go version >/dev/null && node --version >/dev/null && command -v bash >/dev/null && git config --system --get-all safe.directory | grep -qx /var/www/html && [ "$(cat /etc/timezone)" = "UTC" ] && getent group sail | grep -q ":1000:"'; then
+    pass "go image build smoke test"
+  else
+    fail "go image build smoke test"
+  fi
+  if docker build -q --build-arg WWWGROUP=0 -t "$go_collision_image" "$REPO_ROOT/runtimes/go/1.27" >/dev/null \
+    && docker run --rm --entrypoint sh "$go_collision_image" -c 'getent group sail | grep -q ":0:"'; then
+    pass "go image tolerates colliding GID"
+  else
+    fail "go image should tolerate colliding GID"
+  fi
+  docker image rm -f "$go_image" "$go_collision_image" >/dev/null 2>&1 || true
 fi
 
 if [ "$FAIL" -gt 0 ]; then
