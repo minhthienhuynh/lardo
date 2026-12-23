@@ -3,7 +3,7 @@
         context: ./runtimes/go/{{GO_VERSION}}
         dockerfile: Dockerfile
         args:
-            WWWGROUP: '${WWWGROUP}'
+            WWWGROUP: '${WWWGROUP:-1000}'
             GO_VERSION: '{{GO_VERSION}}'
     image: {{SERVICE}}:go-{{GO_VERSION}}
     extra_hosts:
@@ -11,7 +11,7 @@
     expose:
         - '8000'
     environment:
-        WWWUSER: '${WWWUSER}'
+        WWWUSER: '${WWWUSER:-1000}'
         LARAVEL_SAIL: 1
         SERVER_HOST: 0.0.0.0
         SERVER_PORT: 8000

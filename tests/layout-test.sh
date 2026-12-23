@@ -149,6 +149,8 @@ if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
   && grep -Fq 'context: ./runtimes/go/1.27' "$TMP_DIR/compose.demo.yml" \
   && grep -Fq 'image: demo:go-1.27' "$TMP_DIR/compose.demo.yml" \
   && grep -Fq "GO_VERSION: '1.27'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$TMP_DIR/compose.demo.yml" \
   && grep -Fq 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.demo.yml" \
   && grep -Fq 'SERVER_PORT: 8000' "$TMP_DIR/compose.demo.yml" \
   && grep -Fq 'LARAVEL_SAIL: 1' "$TMP_DIR/compose.demo.yml" \
@@ -235,6 +237,13 @@ else
   fail "go runtime should set UTC timezone (TZ, tzdata, localtime)"
 fi
 
+if grep -Fq 'ARG WWWGROUP=1000' "$REPO_ROOT/runtimes/go/1.27/Dockerfile" \
+  && grep -Fq 'groupadd --force --non-unique -g "${WWWGROUP}" sail' "$REPO_ROOT/runtimes/go/1.27/Dockerfile"; then
+  pass "go runtime defaults WWWGROUP and accepts an existing GID"
+else
+  fail "go runtime should default WWWGROUP=1000 and tolerate a colliding GID"
+fi
+
 if grep -q 'map $http_upgrade $connection_upgrade' "$REPO_ROOT/proxy/nginx/sites/00-upgrade-map.conf"; then
   pass "nginx sites dir defines connection_upgrade map once"
 else
@@ -292,6 +301,24 @@ if [ -z "$nginx_fpm_diff" ]; then
   pass "nginx php-fpm http and tls stubs match except tls bits"
 else
   fail "nginx php-fpm stubs differ beyond tls: $nginx_fpm_diff"
+fi
+
+if [ "${LARDO_TEST_DOCKER_BUILD:-0}" = "1" ]; then
+  go_image="lardo-layout-test-go:$$"
+  go_collision_image="lardo-layout-test-go-collision:$$"
+  if docker build -q -t "$go_image" "$REPO_ROOT/runtimes/go/1.27" >/dev/null \
+    && docker run --rm --entrypoint sh "$go_image" -c 'go version >/dev/null && node --version >/dev/null && command -v bash >/dev/null && git config --system --get-all safe.directory | grep -qx /var/www/html && [ "$(cat /etc/timezone)" = "UTC" ] && getent group sail | grep -q ":1000:"'; then
+    pass "go image build smoke test"
+  else
+    fail "go image build smoke test"
+  fi
+  if docker build -q --build-arg WWWGROUP=0 -t "$go_collision_image" "$REPO_ROOT/runtimes/go/1.27" >/dev/null \
+    && docker run --rm --entrypoint sh "$go_collision_image" -c 'getent group sail | grep -q ":0:"'; then
+    pass "go image tolerates colliding GID"
+  else
+    fail "go image should tolerate colliding GID"
+  fi
+  docker image rm -f "$go_image" "$go_collision_image" >/dev/null 2>&1 || true
 fi
 
 if [ "$FAIL" -gt 0 ]; then

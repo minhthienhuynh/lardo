@@ -5,7 +5,7 @@ FROM node:${NODE_VERSION}-alpine AS node
 
 FROM golang:${GO_VERSION}-alpine
 
-ARG WWWGROUP
+ARG WWWGROUP=1000
 ARG WORKDIR=/var/www/html
 
 WORKDIR ${WORKDIR}
@@ -30,11 +30,11 @@ RUN apk add --no-cache ca-certificates git gosu supervisor shadow bash tzdata \
     && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
     && echo $TZ > /etc/timezone
 
-RUN groupadd --force -g ${WWWGROUP} sail \
-    && useradd -ms /bin/bash --no-user-group -g ${WWWGROUP} -u 1337 sail \
-    && mkdir -p ${GOPATH} ${GOCACHE} \
+RUN groupadd --force --non-unique -g "${WWWGROUP}" sail \
+    && useradd -ms /bin/bash --no-user-group -g sail -u 1337 sail \
+    && mkdir -p "${GOPATH}" "${GOCACHE}" \
     && chown -R sail:sail /home/sail \
-    && git config --system --add safe.directory ${WORKDIR}
+    && git config --system --add safe.directory "${WORKDIR}"
 
 COPY start-container /usr/local/bin/start-container
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf

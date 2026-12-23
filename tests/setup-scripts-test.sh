@@ -853,6 +853,8 @@ test_just_install_go_with_flags() {
   assert_status 0
   if [ -f "$TMP_DIR/compose.myapp.yml" ] \
     && grep -q 'context: ./runtimes/go/1.27' "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$TMP_DIR/compose.myapp.yml" \
+    && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$TMP_DIR/compose.myapp.yml" \
     && grep -q 'image: myapp:go-1.27' "$TMP_DIR/compose.myapp.yml" \
     && grep -q 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.myapp.yml" \
     && grep -q 'SERVER_PORT: 8000' "$TMP_DIR/compose.myapp.yml" \
