@@ -23,6 +23,7 @@ required_paths=(
   stubs/apps/php/laravel.cli.stub
   stubs/apps/php/laravel.fpm.stub
   stubs/apps/php/laravel.sail.stub
+  stubs/apps/rust/laravel.stub
   stubs/services/mysql.stub
   stubs/services/redis.stub
   stubs/proxy/caddy/reverse-proxy.conf.stub
@@ -139,6 +140,24 @@ if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
   pass "compose generator smoke test"
 else
   fail "compose generator smoke test (domain=$domain)"
+fi
+
+domain=$(cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/app-compose.sh" demo rust laravel 1.99 demo.test 1)
+if [ "$domain" = "demo.test" ] && [ -f "$TMP_DIR/compose.demo.yml" ] \
+  && grep -Fq 'context: ./runtimes/rust/1.99' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'image: demo:rust-1.99' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "RUST_VERSION: '1.99'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWGROUP: '\${WWWGROUP:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq "WWWUSER: '\${WWWUSER:-1000}'" "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SERVER_HOST: 0.0.0.0' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SERVER_PORT: 8000' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'LARAVEL_SAIL: 1' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SUPERVISOR_RUST_USER: sail' "$TMP_DIR/compose.demo.yml" \
+  && grep -Fq 'SUPERVISOR_RUST_COMMAND: npm run dev:server' "$TMP_DIR/compose.demo.yml" \
+  && ! grep -Eq '^[[:space:]]+ports:' "$TMP_DIR/compose.demo.yml"; then
+  pass "rust compose generator smoke test"
+else
+  fail "rust compose generator smoke test (domain=$domain)"
 fi
 
 (cd "$TMP_DIR" && bash "$REPO_ROOT/scripts/generate/caddy-config.sh" demo demo.test stubs/proxy/caddy/reverse-proxy.conf.stub)

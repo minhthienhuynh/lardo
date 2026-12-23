@@ -31,7 +31,7 @@ wrap_stub() {
   tmp_wrapped="$(mktemp)"
   trap 'rm -f "$tmp_stub" "$tmp_wrapped"' RETURN
 
-  render_template "$stub_file" "$tmp_stub" "SERVICE=$service" "PHP_VERSION=$version"
+  render_template "$stub_file" "$tmp_stub" "SERVICE=$service" "PHP_VERSION=$version" "RUST_VERSION=$version"
 
   awk -v indent="    " -v file="$tmp_stub" -v token="{{SERVICE}}" '
     {
