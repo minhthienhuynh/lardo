@@ -370,9 +370,11 @@ just artisan my-app test
 
 ```bash
 just install my-app --runtime=rust --rust=1.99 --server=caddy --domain=my-app.test
-just npm my-app install
+just docker-compose run --rm my-app npm install
 just up -d caddy my-app
 ```
+
+Install dependencies in a one-off container before starting the stack so `npm run dev:server` is ready when the server process starts.
 
 `--rust` defaults to `1.99` and must match an existing `runtimes/rust/<version>/Dockerfile`. The image runs one server process through the skeleton's `npm run dev:server` script with `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8000`; the app is exposed only through the proxy (no port is published on the host). There is no FPM mode. `--tls` reuses the existing Caddy, Traefik, and Nginx reverse-proxy TLS stubs with TLS terminating at the proxy; `--no-cert` remains Traefik-only. The image does not install the Laravel CLI, and `npm install`, queue workers, scheduler, and Vite are not started automatically.
 
