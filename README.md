@@ -8,7 +8,7 @@
 
 ## Introduction
 
-A full PHP development environment for Docker. It supports a variety of common services, all pre-configured to provide a wonderful PHP development environment.
+A full PHP development environment for Docker. It supports a variety of common services, all pre-configured to provide a wonderful PHP development environment, with an optional Sail-style runtime for existing Laravel Rust `0.x` applications.
 
 **Features:**
 - 🚀 **Multi-Application Support** - Run multiple Laravel applications simultaneously
@@ -16,6 +16,7 @@ A full PHP development environment for Docker. It supports a variety of common s
 - 📦 **Service Templates** - Pre-configured stubs for rapid deployment
 - 🛠️ **Cross-Platform** - Works on Windows, macOS, and Linux
 - ⚡ **Just Commands** - Simple task runner for common operations
+- 🦀 **Rust Runtime** - Sail-style Laravel Rust server runtime (`--runtime=rust`) alongside PHP
 
 ## Table of Contents
 
@@ -24,6 +25,7 @@ A full PHP development environment for Docker. It supports a variety of common s
 - [Configuration](#configuration)
 - [Services](#services)
 - [Laravel Applications](#laravel-applications)
+- [Rust Applications](#rust-applications)
 - [Reverse Proxy](#reverse-proxy)
 - [Commands](#commands)
 - [Troubleshooting](#troubleshooting)
@@ -78,9 +80,9 @@ Before you begin, ensure you have the following installed:
 ```
 docker-env/             # Docker environment
 ├── proxy/              # Reverse proxy configs (caddy/, nginx/, traefik/)
-├── runtimes/           # Runtime images (php/, sail/)
+├── runtimes/           # Runtime images (php/, rust/, sail/)
 ├── scripts/            # Automation scripts (certs/, generate/, hosts/, install/, lib/)
-├── stubs/              # Templates (apps/php/, services/, proxy/)
+├── stubs/              # Templates (apps/php/, apps/rust/, services/, proxy/)
 ├── .env                # Environment variables
 ├── justfile            # Task runner commands
 └── compose.*.yml       # Docker Compose service definitions
@@ -135,6 +137,9 @@ This environment provides a comprehensive set of services through Docker Compose
 #### PHP Runtimes
 - **PHP-FPM** - FastCGI Process Manager (7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5)
 - **PHP-CLI** - Command Line Interface
+
+#### Rust Runtime
+- **Rust** - Sail-style Laravel Rust server runtime (`runtimes/rust/<version>/`, default `1.99`)
 
 #### Databases
 - **MySQL** - Popular relational database
@@ -354,6 +359,37 @@ just artisan my-app view:clear
 just artisan my-app test
 ```
 
+## Rust Applications
+
+`just install` supports existing standalone Laravel for Rust `0.x` applications via `--runtime=rust` (it does not scaffold a new project). The repository at `${APP_CODE_PATH_HOST:-../www}/<service>` must contain:
+
+- `Cargo.toml`
+- `src/main.rs`
+- `src/app.rs`
+- `package.json`
+
+```bash
+just install my-app --runtime=rust --rust=1.99 --server=caddy --domain=my-app.test
+just npm my-app install
+just up -d caddy my-app
+```
+
+`--rust` defaults to `1.99` and must match an existing `runtimes/rust/<version>/Dockerfile`. The image runs one server process through the skeleton's `npm run dev:server` script with `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8000`; the app is exposed only through the proxy (no port is published on the host). There is no FPM mode. `--tls` reuses the existing Caddy, Traefik, and Nginx reverse-proxy TLS stubs with TLS terminating at the proxy; `--no-cert` remains Traefik-only. The image does not install the Laravel CLI, and `npm install`, queue workers, scheduler, and Vite are not started automatically.
+
+Use `just cargo <service> <args...>` to run Cargo in the app container, and `just run <service> <command...>` for other manual processes:
+
+```bash
+just cargo my-app test
+just cargo my-app run -- migrate
+just cargo my-app run -- route:list
+just npm my-app run build
+just run my-app npm run dev:queue
+just npm my-app run dev:vite
+just shell my-app
+```
+
+Vite port/HMR configuration is user-managed; configure Vite host/port and publish the port yourself if needed.
+
 ## Reverse Proxy
 
 ### Traefik Configuration
@@ -456,7 +492,7 @@ Nginx mounts `proxy/nginx/sites` at `/etc/nginx/conf.d` using the image's defaul
 
 `justfile.compose.dist` exposes one recipe per documented Docker Compose subcommand: `alpha`, `attach`, `bridge`, `build`, `commit`, `config`, `cp`, `create`, `down`, `events`, `exec`, `export`, `images`, `kill`, `logs`, `ls`, `pause`, `port`, `ps`, `publish`, `pull`, `push`, `restart`, `rm`, `scale`, `start`, `stats`, `stop`, `top`, `unpause`, `up`, `version`, `volumes`, `wait`, `watch`. Each forwards `"$@"` unchanged to `just docker-compose <command>`, so native Docker Compose flags and service names work directly. `run` is intentionally reserved for Laravel Sail semantics (`just run <service> <command...>`); use `just docker-compose run ...` for native `docker compose run`.
 
-`justfile.sail.dist` adds the Laravel Sail command/alias surface: `artisan` (`art`, `a`), `php`, `composer`, `cpx`, `bin`, `run`, `debug`, `test`, `phpunit`, `pest`, `pint`, `dusk`, `dusk-fails`, `tinker`, `node`, `npm`, `npx`, `pnpm`, `pnpx`, `yarn`, `bun`, `bunx`, `mysql`, `mariadb`, `psql`, `mongodb`, `redis`, `valkey`, `shell` (`bash`), `root-shell` (`root-bash`), `share`, and `open`.
+`justfile.sail.dist` adds the Laravel Sail command/alias surface: `artisan` (`art`, `a`), `php`, `composer`, `cpx`, `bin`, `run`, `cargo`, `debug`, `test`, `phpunit`, `pest`, `pint`, `dusk`, `dusk-fails`, `tinker`, `node`, `npm`, `npx`, `pnpm`, `pnpx`, `yarn`, `bun`, `bunx`, `mysql`, `mariadb`, `psql`, `mongodb`, `redis`, `valkey`, `shell` (`bash`), `root-shell` (`root-bash`), `share`, and `open`.
 
 ### Docker Compose Wrapper
 
@@ -522,7 +558,7 @@ Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so e
 
 | Command | Description |
 |---------|-------------|
-| `just install <service> [flags]` | Set up an existing Laravel repo (flags or interactive prompts) |
+| `just install <service> [flags]` | Set up an existing Laravel repo (PHP or `--runtime=rust`; flags or interactive prompts) |
 | `just add <service...>` | Generate `compose.<service>.yml` from `stubs/services/<service>.stub` |
 | `just shell <service>` / `just bash <service>` | Access container shell (Sail-style, first arg is the Laravel service) |
 | `just artisan <service> <args...>` | Run Artisan commands (`just art`/`just a` aliases) |
@@ -532,6 +568,7 @@ Lardo can have several Laravel services (`my-app`, `my-api`, `my-shop`...), so e
 | `just npm <service> <args...>` | Run npm |
 | `just php <service> <args...>` | Run PHP |
 | `just run <service> <command...>` | Run a command in the app container (Sail semantics) |
+| `just cargo <service> <args...>` | Run `cargo` in a Rust app container |
 | `just exec [OPTIONS] <service> <command...>` | Raw Docker Compose exec |
 
 ### Container Exec Options
